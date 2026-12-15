@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+outputs/
+paper/
+*.pt
+*.npz
+*.zip
+*.pdf
+.DS_Store
+.python-version
