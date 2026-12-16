@@ -201,3 +201,51 @@ def sample_eval_negatives(
             negs[i] = np.fromiter(chosen, dtype=np.int64, count=k_neg)
 
     return negs
+
+
+def sample_hard_eval_negatives(
+    pos_edges: np.ndarray,
+    candidate_pool: np.ndarray,
+    all_adj: list[set[int]],
+    text_emb: np.ndarray,
+    query_col: int,
+    num_neg: int = 500,
+    chunk: int = 256,
+) -> np.ndarray:
+    """HeaRT-style hard semantic negatives: top-K highest text-cosine non-neighbors per edge.
+
+    Strictly filters out all true neighbors in all_adj[q] and self-loops so every negative is
+    a verified non-edge that is maximally confusing under raw text similarity alone.
+    """
+    pool = np.asarray(candidate_pool, dtype=np.int64)
+    n_pos = len(pos_edges)
+    if n_pos == 0:
+        return np.zeros((0, 0), dtype=np.int64)
+
+    k_neg = min(num_neg, max(1, len(pool) - 1))
+    t = np.asarray(text_emb, dtype=np.float32)
+    t = t / (np.linalg.norm(t, axis=1, keepdims=True) + 1e-12)
+    t_pool = t[pool]  # [M, d]
+    pool_pos = {int(n): idx for idx, n in enumerate(pool)}
+
+    negs = np.empty((n_pos, k_neg), dtype=np.int64)
+    for start in range(0, n_pos, chunk):
+        end = min(n_pos, start + chunk)
+        q_ids = pos_edges[start:end, query_col]
+        sims = t[q_ids] @ t_pool.T  # [B, M]
+        for bi, q in enumerate(q_ids):
+            qi = int(q)
+            row = sims[bi]
+            if qi in pool_pos:
+                row[pool_pos[qi]] = -np.inf
+            for nb in all_adj[qi]:
+                pidx = pool_pos.get(nb)
+                if pidx is not None:
+                    row[pidx] = -np.inf
+            top_local = np.argpartition(-row, kth=k_neg - 1)[:k_neg]
+            # Sort descending for deterministic evaluation
+            top_local = top_local[np.argsort(-row[top_local])]
+            negs[start + bi] = pool[top_local]
+
+    return negs
+
