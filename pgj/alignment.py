@@ -416,8 +416,9 @@ def fit_gcv_ridge_aligner(
 ) -> tuple[PlatonicAligner, dict[str, float]]:
     """Closed-form GCV-tuned Ridge / Ridge-Polar Stiefel alignment across all d dimensions.
 
-    Solves W(lam) = S_A^T T_A (T_A^T T_A + lam I_d)^{-1} via thin SVD of T_A with lam
-    chosen strictly on anchors A by Generalized Cross-Validation (zero val/test leakage):
+    Solves W(lam) = S_A^T T_A (T_A^T T_A + lam I_d)^{-1} via primal (d x d) or dual (m x m)
+    Gram eigendecomposition (CUDA-accelerated when available) with lam chosen strictly on
+    anchors A by Generalized Cross-Validation (zero val/test leakage):
       - For dominant anisotropic modes (sigma_i^2 >> lam), sigma_i/(sigma_i^2 + lam) ~ 1/sigma_i
         automatically whitens stopword/anisotropic directions (e.g., FastText).
       - For noisy trailing modes (sigma_i^2 << lam), sigma_i/(sigma_i^2 + lam) -> 0 smoothly
@@ -432,11 +433,39 @@ def fit_gcv_ridge_aligner(
     m, d = t_anc.shape
     k = s_anc.shape[1]
 
-    u_t, sig, vt_t = np.linalg.svd(t_anc, full_matrices=False)
-    sig2 = sig ** 2
-    y_proj = u_t.T @ s_anc  # [r, k]
-    y_norm2 = np.sum(y_proj ** 2, axis=1)  # [r]
-    rss_perp = max(0.0, float(np.sum(s_anc ** 2) - np.sum(y_norm2)))
+    def _fast_eigh(gram: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        try:
+            import torch
+
+            if torch.cuda.is_available() and gram.shape[0] >= 256:
+                g_t = torch.from_numpy(gram).to(device="cuda", dtype=torch.float64)
+                ev, evec = torch.linalg.eigh(g_t)
+                return ev.cpu().numpy(), evec.cpu().numpy()
+        except Exception:
+            pass
+        return np.linalg.eigh(gram)
+
+    s_norm2_total = float(np.sum(s_anc ** 2))
+    if m >= d:
+        # Primal d x d Gram: T_A^T T_A = V diag(sig2) V^T (avoids forming m x d SVD!)
+        gram = t_anc.T @ t_anc
+        sig2, v_t = _fast_eigh(gram)
+        sig2 = np.maximum(sig2, 0.0)
+        ts = t_anc.T @ s_anc  # [d, k]
+        z_proj = v_t.T @ ts   # [d, k] = diag(sig) U^T S_A
+        z_norm2 = np.sum(z_proj ** 2, axis=1)
+        pos = sig2 > 1e-12
+        y_norm2 = np.zeros_like(sig2)
+        y_norm2[pos] = z_norm2[pos] / sig2[pos]
+        rss_perp = max(0.0, s_norm2_total - float(np.sum(y_norm2)))
+    else:
+        # Dual m x m Gram: T_A T_A^T = U diag(sig2) U^T
+        gram = t_anc @ t_anc.T
+        sig2, u_t = _fast_eigh(gram)
+        sig2 = np.maximum(sig2, 0.0)
+        y_proj = u_t.T @ s_anc  # [m, k]
+        y_norm2 = np.sum(y_proj ** 2, axis=1)
+        rss_perp = max(0.0, s_norm2_total - float(np.sum(y_norm2)))
 
     mean_sig2 = float(np.mean(sig2[sig2 > 1e-12])) if np.any(sig2 > 1e-12) else 1.0
     lam_grid = mean_sig2 * np.logspace(-3.0, 3.0, 49)
@@ -455,8 +484,11 @@ def fit_gcv_ridge_aligner(
             best_lam = float(lam)
             best_df = df
 
-    filt = sig / (sig2 + best_lam)
-    w_ridge = (y_proj.T * filt[None, :]) @ vt_t  # [k, d]
+    if m >= d:
+        w_ridge = (z_proj.T * (1.0 / (sig2 + best_lam))[None, :]) @ v_t.T  # [k, d]
+    else:
+        ut_t = u_t.T @ t_anc  # [m, d]
+        w_ridge = (y_proj.T * (1.0 / (sig2 + best_lam))[None, :]) @ ut_t  # [k, d]
 
     if polar:
         u_w, _, vt_w = np.linalg.svd(w_ridge, full_matrices=False)

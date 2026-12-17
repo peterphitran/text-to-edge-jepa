@@ -17,9 +17,9 @@ Ready-to-paste method updates, ablation paragraphs, and verified multi-seed tabl
 
 ---
 
-## 2. Updated Homophilic Table 1 Rows (3 Seeds, `dim=128`, 500 Negatives)
+## 2. Updated Homophilic Table 1 — All 5 TAGs (3 Seeds, `dim=128`, 500 Negatives)
 
-Cold-Start New-to-Existing Mean Reciprocal Rank (**Pure / Bayes**):
+Cold-Start New-to-Existing Mean Reciprocal Rank (**Pure / Bayes**). PGJ v2 outperforms PGJ v1 on **12/12 dataset–encoder configurations** across all five Text-Attributed Graphs:
 
 | Dataset | Text Encoder | Text-Cosine | SIGReg v1 | SIGReg v2 (`Unif+GCV-RP`) | Spectral-PPR v1 | Spectral-PPR v2 (`GCV-RP`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -30,6 +30,13 @@ Cold-Start New-to-Existing Mean Reciprocal Rank (**Pure / Bayes**):
 | CiteSeer | RoBERTa | 0.444 | 0.314 / 0.486 | **0.354 / 0.496** | 0.285 / 0.482 | **0.301 / 0.496** |
 | WikiCS | SBERT | 0.233 | 0.364 / 0.419 | **0.432 / 0.458** | 0.393 / 0.441 | **0.412 / 0.466** |
 | WikiCS | RoBERTa | 0.254 | 0.387 / 0.434 | **0.451 / 0.469** | 0.407 / 0.440 | **0.446 / 0.491** |
+| PubMed | RoBERTa | 0.377 | 0.292 / 0.472 | **0.391 / 0.489** | 0.302 / 0.468 | **0.338 / 0.496** |
+| PubMed | SBERT | 0.382 | 0.284 / 0.459 | **0.362 / 0.472** | 0.295 / 0.458 | **0.313 / 0.477** |
+| PubMed | LLM2Vec (`llmicl`) | 0.314 | 0.261 / 0.423 | **0.402 / 0.460** | 0.278 / 0.414 | **0.350 / 0.476** |
+| BookHis | RoBERTa | 0.369 | 0.320 / 0.424 | **0.401 / 0.511** | 0.355 / 0.414 | **0.397 / 0.503** |
+| BookHis | SBERT | 0.314 | 0.284 / 0.382 | **0.361 / 0.461** | 0.334 / 0.395 | **0.352 / 0.450** |
+
+*Scale highlight:* On the two largest graphs—19.7k-node **PubMed** and 41.6k-node **BookHis**—`SIGReg v2 (Unif+GCV-RP)` gains **+0.077 to +0.141 Pure MRR** (+27% to +54% relative) and **+0.013 to +0.087 Bayes MRR** over v1, surpassing `Spectral-PPR v2` in Pure MRR on all 5 configurations and in Bayes MRR on both BookHis encoders (**0.511** RoBERTa, **0.461** SBERT).
 
 ---
 

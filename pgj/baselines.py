@@ -124,7 +124,7 @@ def train_and_score_supervised_mlp(
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
 
-    dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    dev = torch.device("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
     mu = text_emb[obs_nodes].mean(axis=0, keepdims=True)
     sd = text_emb[obs_nodes].std(axis=0, keepdims=True) + 1e-6
     x_all = torch.tensor((text_emb - mu) / sd, dtype=torch.float32, device=dev)

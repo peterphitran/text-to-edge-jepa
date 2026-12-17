@@ -6,13 +6,13 @@ Preprint: [Zenodo (DOI: 10.5281/zenodo.25229679)](https://doi.org/10.5281/zenodo
 
 ## Overview
 
-Attributed homogeneous graphs expose two separate modalities observing one latent relational world: pure graph topology and node text. Rather than training a joint message-passing GNN with negative edge sampling (which degrades when unseen nodes arrive with zero edges), we train a topology-only good-view Structural JEPA (`Spectral-PPR`, `SIGReg-JEPA`, or differentiable bilevel `SIGReg + P*(Z)` for heterophilic graphs) and align it to a frozen text encoder via a single closed-form Stiefel orthogonal projection `Q`, paired with zero-leakage Bayesian degree-adaptive score fusion.
+Attributed homogeneous graphs expose two separate modalities observing one latent relational world: pure graph topology and node text. Rather than training a joint message-passing GNN with negative edge sampling (which degrades when unseen nodes arrive with zero edges), we train a topology-only good-view Structural JEPA (`Spectral-PPR`, uniform-marginal `SIGReg-JEPA`, or symmetric differentiable bilevel `SIGReg + P*(Z)` for heterophilic graphs) and align it to a frozen text encoder via a closed-form **GCV-Ridge-Polar Stiefel** projection `Q` (`Q Q^T = I_k`, zero manual whitening toggles), paired with zero-leakage Bayesian degree-adaptive score fusion.
 
 ## Repository Layout
 
 * `pgj/`: Core library (`data.py`, `struct_jepa.py`, `alignment.py`, `unpaired.py`, `baselines.py`, `metrics.py`, `theory.py`).
-* `scripts/`: Reproducible experiment runners (`run_theory_verification.py`, `run_final_benchmarks.py`, `run_pillar2_hard_regimes.py`, `make_figures.py`, `sync_paper_tables.py`).
-* `docs/`: Formal theorem notes (`theory.md`) and writeups (`blog-draft.md`).
+* `scripts/`: Reproducible experiment runners (`run_theory_verification.py`, `run_final_benchmarks.py`, `run_updated_benchmarks.py`, `run_pubmed_bookhis_v2.py`, `run_subspace_and_matched_factorial.py`, `run_pillar2_hard_regimes.py`, `make_figures.py`, `plot_v2_results.py`, `sync_paper_tables.py`).
+* `docs/`: Formal theorem notes (`theory.md`), PGJ v2 paper updates (`pgj-v2-paper-updates.md`), and writeups (`blog-draft.md`).
 
 ## Quick Start
 

@@ -10,6 +10,16 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+def _default_device(device: str | None = None) -> torch.device:
+    if device is not None:
+        return torch.device(device)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
 def compute_spectral_struct_jepa(
     num_nodes: int,
     obs_edges: np.ndarray,
@@ -154,7 +164,7 @@ def train_sigreg_struct_jepa(
     """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    dev = torch.device(device or ("mps" if torch.backends.mps.is_available() else "cpu"))
+    dev = _default_device(device)
 
     n_obs = len(obs_nodes)
     node_to_local = np.full(num_nodes, -1, dtype=np.int64)
@@ -243,7 +253,7 @@ def train_bilevel_sigreg_predictor_jepa(
     undirected Theorem 3 optimum P*(F) = F^T K_S F.
     """
     torch.manual_seed(seed)
-    dev = torch.device(device or ("mps" if torch.backends.mps.is_available() else "cpu"))
+    dev = _default_device(device)
 
     n_obs = len(obs_nodes)
     node_to_local = np.full(num_nodes, -1, dtype=np.int64)
