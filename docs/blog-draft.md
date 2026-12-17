@@ -1,121 +1,117 @@
 ---
-title: "Aligning Graph Topology and Text Through a Single Orthogonal Rotation"
-date: "2026-12-15"
-excerpt: "Message-passing GNNs collapse when new nodes arrive with zero edges. We show that a pure-topology good-view JEPA and a frozen text encoder converge to the same relational space up to one closed-form orthogonal map."
+title: "Aligning Graph Topology and Text Through One Orthogonal Projection"
+date: "2026-12-17"
+excerpt: "Message-passing graph neural networks degrade when new nodes arrive with zero edges. A pure-topology Joint-Embedding Predictive Architecture and a frozen text encoder align through one closed-form Stiefel map, outperforming text cosine and supervised link predictors across five text-attributed graphs and four heterophilic networks."
 ---
 
 **Full Paper:** [Read on Zenodo (DOI: 10.5281/zenodo.25229679)](https://doi.org/10.5281/zenodo.25229679)
 
 **Contents:**
-[Introduction](#introduction) | [Platonic alignment through decoupled good views](#platonic-alignment-through-decoupled-good-views) | [An empirical law for cold-start link accuracy](#an-empirical-law-for-cold-start-link-accuracy) | [Moving beyond homophily with a learned predictor](#moving-beyond-homophily-with-a-learned-predictor) | [How few paired nodes do you actually need?](#how-few-paired-nodes-do-you-actually-need) | [Where alignment breaks down](#where-alignment-breaks-down) | [Looking forward](#looking-forward)
+[Why cold start fails](#why-cold-start-fails) | [Decoupled good views](#decoupled-good-views) | [An alignment law](#an-alignment-law) | [Five graph benchmarks](#five-graph-benchmarks) | [Matched-capacity view control](#matched-capacity-view-control) | [Beyond homophily](#beyond-homophily) | [Few-shot anchors and transfer](#few-shot-anchors-and-transfer) | [Where alignment fails](#where-alignment-fails) | [Discussion and outlook](#discussion-and-outlook)
 
 ---
 
-Imagine a brand-new paper is uploaded to arXiv, or a new article goes live on Wikipedia. At the moment that node enters the network, you can read its title and abstract, yet it has **zero edges**. No citations, no incoming hyperlinks, and no neighbors.
+## Why cold start fails
 
-Today's standard graph link predictors are built around neighborhoods. Message-passing networks like GraphSAGE aggregate features from adjacent nodes, and pairwise link models like SEAL, BUDDY, and LPFormer count common neighbors or attend over multi-hop paths between two endpoints. When a query node has zero edges, those neighborhood mechanisms have nothing to aggregate. Under a strict zero-edge holdout on WikiCS, a 2-layer GraphSAGE drops to **0.110 Mean Reciprocal Rank**, less than half the score of simply computing raw cosine similarity on frozen SBERT text embeddings (`0.233`).
+When a new paper enters a citation network or a new article goes live on Wikipedia, its text is available immediately, yet it has zero observed edges. Standard graph link predictors rely on local neighborhoods to score candidate connections. Message-passing networks such as GraphSAGE aggregate neighbor features, and pairwise architectures such as SEAL and BUDDY count common neighbors or sketch surrounding subgraphs. When a query node has degree zero, those aggregations vanish. Under a strict zero-edge holdout on WikiCS, a 2-layer GraphSAGE drops to 0.110 Mean Reciprocal Rank (MRR), less than half the 0.233 MRR of raw cosine similarity over frozen SBERT text embeddings.
 
-Falling back to raw text similarity avoids the zero-edge collapse, yet it creates the opposite problem. Two documents can belong to the same tight relational community while using different phrasing, or share surface vocabulary while sitting in unrelated parts of the graph. Text alone throws away the multi-hop relational structure already recorded in the observed network.
+Falling back to raw text similarity avoids degree-zero collapse, yet it creates a complementary weakness. Two documents can sit in the same multi-hop relational community while using different terminology, or share surface phrasing while belonging to unrelated regions of the graph. Text alone ignores the multi-hop topology already recorded in the observed network, and supervised link predictors trained on text with negative edge sampling inherit degree bias and false negatives under the open-world assumption.
 
-What if we stopped forcing a single message-passing GNN to digest edges and text at the same time? What if graph topology and node text are simply **two separate modalities observing the same underlying world**?
+We study a decoupled alternative grounded in the Platonic Representation Hypothesis for Joint-Embedding Predictive Architectures (JEPAs), introduced theoretically by Balestriero and LeCun (2026b). An attributed homogeneous graph exposes two separate modalities observing one latent relational world: pure graph topology and node text. Rather than training a joint message-passing network with negative edge sampling, we train a topology-only structural JEPA on distinct linked node pairs and align it to a frozen text encoder through one closed-form orthogonal projection.
 
-That is the central idea of our [new preprint](https://doi.org/10.5281/zenodo.25229679). Building on Balestriero and LeCun's recent proof of the Platonic Representation Hypothesis for Joint-Embedding Predictive Architectures (`arXiv:2610.39302`), we show that a purely topological good-view JEPA and a frozen pretrained text encoder converge to the same latent relational coordinates up to **one closed-form orthogonal projection `Q`**.
+Our experiments support four core findings. First, unsupervised cross-modal alignment between pure topology and frozen text predicts zero-edge cold-start MRR with Pearson r = 0.926 across 60 configurations. Second, matching the structural anti-collapse marginal to the uniform node distribution (`uniform_reg`) and replacing unregularized Procrustes with closed-form Generalized Cross-Validation (GCV) Ridge-Polar Stiefel alignment improves cold-start MRR across all 12 dataset-and-encoder pairs on five Text-Attributed Graphs (TAGs), reaching 0.511 MRR on 41.6k-node BookHis and 0.496 on PubMed. Third, equipping the whitened JEPA with a symmetric learned linear predictor extends alignment to heterophilic graphs where connected nodes play distinct roles, reaching 0.304 MRR on Wisconsin and 0.322 on Texas. Fourth, controlled failure cases on visual-scene embeddings and sequential word graphs confirm the exact view-kernel mismatch boundary predicted by theory.
 
-## Introduction
+## Decoupled good views
 
-Attributed graphs already have a natural split across modalities: **graph structure** records who connects to whom without reading a single word, while **node text** records what each entity says without seeing a single edge.
+Most graph self-supervised learning methods, including BGRL, GraphMAE, and MaskGAE, form positive training pairs by applying random edge drop and feature masking twice to the same node. Under our latent-position graphon analysis (Theorem 2b), same-node corruptions act as bad views: both views inherit the same local degree quirks and feature noise. Whenever a corruption retains local nuisance more strongly than the k-th latent community eigenvalue of the graph, a whitened encoder allocates top embedding dimensions to local nuisance instead of global relational structure, creating an irreducible alignment error floor against text representations that do not share that structural noise.
 
-In our paper, we formalize this setting as **Platonic Graph Alignment** and study when and why a single orthogonal map `Q` (with `Q Q^T = I_k`) is enough to project a brand-new, zero-edge node from text space directly into the structural coordinate space of an observed graph. Crucially, the entire pipeline trains without joint GNN message passing, without text-encoder fine-tuning, and without negative edge sampling.
+Platonic Graph Alignment replaces same-node corruptions with good structural views in three decoupled, negative-free stages:
 
-This post summarizes the main theoretical and empirical findings from the full paper:
+1. **Topology-only structural JEPA:** Sample positive pairs (u, v) of distinct observed nodes using geometric Personalized PageRank (PPR) random walks over the observed graph, with zero access to node text and zero negative edges. We evaluate both an exact analytical oracle (`Spectral-PPR`, using top-k eigenvectors of the degree-regularized adjacency matrix) and a linear-time stochastic encoder (`SIGReg-JEPA`) trained with batch-scaled Epps-Pulley characteristic-function regularization (`SIGReg`) pushing embeddings toward an isotropic Gaussian. Because random walks visit high-degree hubs more often than low-degree nodes, evaluating `SIGReg` on walk batches creates a marginal mismatch against the uniform node distribution aligned in Stage 2. Evaluating `SIGReg` on a uniformly sampled batch of non-isolated observed nodes (`uniform_reg=True`) resolves this mismatch directly while keeping PPR pairs for the invariance loss.
+2. **Closed-form GCV-Ridge-Polar Stiefel alignment:** Standard rectangular Stiefel Procrustes ignores the covariance geometry of frozen text embeddings: it underperforms on anisotropic bag-of-FastText features unless whitening is toggled manually, and overfits when feature dimension exceeds anchor count (such as 1,703-dimensional bag-of-words features on WebKB graphs with roughly 130 observed anchors). Hard Principal Component Analysis (PCA) truncation is also suboptimal because it discards low-variance role keywords. Instead, we solve ridge regression across all text dimensions on the paired anchor nodes, choose the ridge penalty automatically in closed form via Generalized Cross-Validation on anchors alone (zero validation or test leakage), and project the solution onto the Stiefel manifold through its polar Singular Value Decomposition (SVD) factor Q (satisfying Q Q^T = I_k). Dominant anisotropic directions are automatically whitened while noisy trailing dimensions shrink smoothly toward zero, removing manual whitening toggles across every benchmark.
+3. **Bayesian degree-adaptive score fusion:** When a new zero-edge node v arrives, we project its centered text into structural space and score candidate edges against observed nodes u. On dense graphs such as WikiCS (mean observed degree 25.1), pure aligned structural scoring beats raw text cosine and supervised link MLPs by a wide margin. On sparse citation graphs where 8% to 20% of observed nodes are isolated in the training split, score-level Bayesian fusion combines standardized structural scores with full-dimensional text cosine using observed degree d_u as structural precision, w(d_u) = d_u / (d_u + tau_0), with calibration moments estimated on random observed pairs and tau_0 chosen strictly on validation cold-start nodes.
 
-* **Good views matter more than the loss function:** Pairing two *distinct* linked nodes sampled via Personalized PageRank random walks cancels local node noise, whereas standard graph SSL corruptions of the same node trap local nuisances in the top spectrum. Holding the anti-collapse loss fixed, switching from same-node corruptions to distinct linked pairs increases pure cold-start Mean Reciprocal Rank by **2.3x to 12.6x** across all five benchmarks.
-* **Unsupervised alignment predicts cold-start accuracy:** Across 60 graph-and-encoder configurations, Mutual-10NN alignment between pure topology and frozen text predicts pure zero-edge Mean Reciprocal Rank with **Pearson `r = 0.926`** (`p = 3.3e-26`).
-* **Strong performance across five Text-Attributed Graphs:** Combining orthogonal alignment with zero-leakage Bayesian degree-adaptive score fusion beats raw text cosine and supervised link MLPs on **19 of 20** dataset-and-encoder pairs, reaching **0.542 MRR** on WikiCS with LLM2Vec (versus `0.319` for text cosine and `0.395` for a supervised MLP).
-* **Recovering heterophily with a learned predictor:** Identity-predictor JEPAs hard-code homophily and collapse to chance on disassortative graphs. We prove that adding a learned linear predictor `P_S` recovers both positive (homophilic) and negative (heterophilic) spectral modes, and solve the `P = 0` training saddle point with differentiable bilevel optimization.
-* **Honest failure modes:** Two negative controls (`Platonic-Wiki-BERT` visual-scene embeddings and 1D word-order `Roman-empire`) confirm that alignment fails cleanly whenever the two modalities do not share latent relational states.
+## An alignment law
 
-## Platonic alignment through decoupled good views
+Theorems 1 and 2a imply that cross-modal subspace misalignment bounds cold-start link prediction error relative to an oracle that already knows the unseen node's edges. If topology and text truly share an orthogonal latent basis up to view-kernel mismatch, then an unsupervised measure of geometric agreement computed on unlabeled observed nodes should predict cold-start link accuracy before any test edges are evaluated.
 
-Most graph self-supervised learning methods (such as BGRL, GraphMAE, and MaskGAE) create positive training pairs by taking one graph or node, randomly dropping edges and masking features twice, and pulling the two corrupted copies together.
+Across 60 combinations of dataset, text encoder, and structural encoder spanning five Text-Attributed Graphs (Cora, CiteSeer, PubMed, WikiCS, and BookHis), unsupervised Mutual-10NN alignment between pure topology and frozen text predicts pure zero-edge cold-start MRR with Pearson r = 0.926 (Spearman rho = 0.846, p = 3.3e-26). Within individual graphs, the linear correlation ranges from r = 0.942 on BookHis to r = 0.991 on PubMed. This gives practitioners a label-free, edge-free diagnostic for selecting text encoders and structural views prior to deployment.
 
-Under the Platonic nuisance framework (Theorem 2b in the paper), same-node corruptions are **bad views**: both views still belong to the same node, so they share that node's local degree quirks and feature noise. Whenever a corruption preserves local nuisance more strongly than the `k`-th latent community eigenvalue of the graph, the whitened encoder allocates its top dimensions to noise instead of relational structure.
+## Five graph benchmarks
 
-Our framework replaces bad views with **good views** in three decoupled steps:
+We evaluate strict zero-edge cold-start link prediction across all five Text-Attributed Graphs using 70% / 15% / 15% node splits over three random seeds. All edges incident to validation or test nodes are removed before structural encoding, alignment, and calibration, and each positive cold-start test edge is ranked against 500 strictly filtered non-neighbor candidates.
 
-1. **Train a topology-only Structural JEPA on good views:** Sample positive pairs `(u, v)` of *distinct* observed nodes via geometric Personalized PageRank (PPR) random walks over a degree-regularized adjacency matrix. We study both an exact analytical oracle (`Spectral-PPR`) and a scalable neural encoder (`SIGReg-JEPA`) trained with batch-scaled Epps-Pulley SIGReg anti-collapse regularization and zero negative edges.
-2. **Align to a frozen text encoder with one orthogonal map:** Using paired observed nodes (or as few as a small subset of anchors), compute the closed-form Stiefel Procrustes projection `Q = U V^T` via a single SVD in milliseconds on CPU.
-3. **Score cold-start links with degree-adaptive Bayesian fusion:** When a zero-edge node `v` arrives, project its frozen text into structural space (`s_hat_v = Q t_v`) and score candidate edges to observed nodes `u`. For high-degree observed nodes, pure structural alignment dominates; for sparse or degree-0 isolated observed nodes, score-level Bayesian fusion smoothly blends standardized structural and full-dimensional text scores using `w_u = d_u / (d_u + tau_0)`, calibrated strictly on random observed pairs with zero label leakage.
+Combining uniform-node `SIGReg` with closed-form GCV-Ridge-Polar Stiefel alignment (PGJ v2) improves cold-start MRR over the original unwhitened, degree-weighted pipeline (PGJ v1) on all 12 tested dataset-and-encoder configurations, with zero manual whitening switches. The largest improvements occur on the two largest benchmarks: 19.7k-node PubMed and 41.6k-node BookHis.
 
-![Empirical verification of Theorems 1, 2a, 2b, and 3 across 285 synthetic worlds, the nuisance phase transition, and the heterophily sweep](/images/platonic-graph-jepa/fig2_theory_verification.png)
-*Figure 1. Numerical verification of our three theorems. Top left and top right: Davis-Kahan alignment bounds (Theorem 1) and cold-start link RMSE bounds (Theorem 2a) hold with 0 violations across 285 random graphon worlds. Bottom left: Under Theorem 2b, bad-view alignment drops sharply as soon as local nuisance persistence crosses the k-th latent eigenvalue, while good views stay at 1.0. Bottom right: On a 4-block cyclic heterophilic SBM, identity-predictor JEPA collapses to chance (0.50 AUC), whereas signed spectral and neural bilevel SIGReg + P*(Z) recover strong accuracy across every homophily level.*
+| Dataset | Text Encoder | Text-Cosine | SIGReg v1 (Pure / Bayes) | SIGReg v2 (Pure / Bayes) | Spectral-PPR v2 (Pure / Bayes) |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Cora | SBERT | 0.341 | 0.264 / 0.395 | 0.284 / 0.401 | 0.255 / 0.402 |
+| Cora | RoBERTa | 0.344 | 0.277 / 0.403 | 0.317 / 0.416 | 0.272 / 0.416 |
+| Cora | OpenAI emb-3 | 0.365 | 0.314 / 0.427 | 0.353 / 0.443 | 0.295 / 0.434 |
+| CiteSeer | SBERT | 0.438 | 0.297 / 0.472 | 0.322 / 0.486 | 0.289 / 0.483 |
+| CiteSeer | RoBERTa | 0.444 | 0.314 / 0.486 | 0.354 / 0.496 | 0.301 / 0.496 |
+| WikiCS | SBERT | 0.233 | 0.364 / 0.419 | 0.432 / 0.458 | 0.412 / 0.466 |
+| WikiCS | RoBERTa | 0.254 | 0.387 / 0.434 | 0.451 / 0.469 | 0.446 / 0.491 |
+| PubMed | RoBERTa | 0.377 | 0.292 / 0.472 | 0.391 / 0.489 | 0.338 / 0.496 |
+| PubMed | SBERT | 0.382 | 0.284 / 0.459 | 0.362 / 0.472 | 0.313 / 0.477 |
+| PubMed | LLM2Vec | 0.314 | 0.261 / 0.423 | 0.402 / 0.460 | 0.350 / 0.476 |
+| BookHis | RoBERTa | 0.369 | 0.320 / 0.424 | 0.401 / 0.511 | 0.397 / 0.503 |
+| BookHis | SBERT | 0.314 | 0.284 / 0.382 | 0.361 / 0.461 | 0.352 / 0.450 |
 
-Getting the neural `SIGReg-JEPA` and high-dimensional fusion right also surfaced two practical lessons that were easy to miss on paper. First, Epps-Pulley SIGReg must scale by batch size `B` (its asymptotic test statistic); without that factor, MSE invariance overwhelmed anti-collapse in our earliest runs and collapsed effective rank. Once properly scaled, neural `SIGReg-JEPA` maintains full rank (`103` to `123` out of `128`) and matches or exceeds the exact `Spectral-PPR` oracle on **10 of 18** rows in our main benchmark. Second, compressing 4096-dimensional LLM2Vec vectors into a 128-dimensional subspace discards fine-grained lexical detail on sparse citation graphs; shifting from embedding-space blending to standardized **score-level** Bayesian fusion lifted PubMed LLM2Vec from `0.290` to **0.422 MRR**.
+On PubMed and BookHis, stochastic `SIGReg v2` gains +0.077 to +0.141 Pure MRR over v1 (+27% to +54% relative) and surpasses the analytical `Spectral-PPR v2` oracle in Pure MRR on all five configurations. On 41.6k-node BookHis, `SIGReg v2` also surpasses `Spectral-PPR v2` in Bayes MRR on both RoBERTa (0.511 versus 0.503, Hits@10 rising from 0.645 in v1 to 0.783) and SBERT (0.461 versus 0.450, Hits@10 rising from 0.606 to 0.739). Scaling the Epps-Pulley loss by batch size B and exploiting even integrand symmetry on [-5, 5] keeps stochastic training both full-rank and over twice as fast without numerical approximation.
 
-## An empirical law for cold-start link accuracy
+![Unified five-dataset TAG and heterophilic WebKB cold-start MRR summary comparing PGJ v1 and PGJ v2](../outputs/figures/pgj_v2_full_summary.svg)
+*Figure 1. Summary of PGJ v2 cold-start link prediction gains. (a) Bayes MRR across all five Text-Attributed Graphs (strongest text encoder per graph, 3 seeds, error bars show +/- 1 standard deviation). (b) Pure Q cold-start MRR shift from SIGReg v1 to SIGReg v2 across all 12 dataset-and-encoder configurations, showing monotonic gains that grow largest on PubMed (+0.078 to +0.141) and BookHis (+0.077 to +0.081). (c) Five-seed cold-start MRR on heterophilic WebKB networks.*
 
-Theorem 1 and Theorem 2a make a testable prediction: if two modalities truly share an orthogonal latent basis up to kernel mismatch, then an **unsupervised** measure of geometric alignment between pure topology and frozen text should predict **supervised** zero-edge link ranking accuracy before any links are ever evaluated.
+## Matched-capacity view control
 
-To test this, we ran 60 configurations across five Text-Attributed Graphs (`Cora`, `CiteSeer`, `PubMed`, `WikiCS`, and 41k-node Amazon `BookHis`), five frozen text encoders (`RoBERTa`, `SBERT`, `LLM2Vec`, `OpenAI text-embedding-3-large`, and `Platonic-Wiki-BERT`), and three structural encoders (`Spectral-PPR`, `SIGReg-JEPA`, and `BadView-SSL`), averaged over three strict zero-edge holdout seeds (500 filtered negatives per test edge).
+A careful reader may ask whether the gap between `SIGReg-JEPA` and the anonymous-feature `BadView-SSL` baseline (2.3x to 12.6x in pure MRR) comes purely from view design or partly from encoder capacity, because `SIGReg-JEPA` optimizes a free embedding vector per node while `BadView-SSL` applies a 2-layer GCN to 7 anonymous local statistics (log-degree and 6-step random-walk return probabilities).
 
-![Mutual-10NN cross-modal alignment versus pure zero-edge cold-start Mean Reciprocal Rank across 60 configurations](/images/platonic-graph-jepa/fig1_alignment_law.png)
-*Figure 2. The Platonic Alignment Law across 60 configurations. Each point is a (dataset, text encoder, structural encoder) tuple. Unsupervised Mutual-10NN alignment between pure topology and frozen text strongly predicts pure zero-edge Mean Reciprocal Rank (Pearson r = 0.926, p = 3.3e-26). BadView-SSL clusters at the bottom left; good-view Spectral-PPR and SIGReg-JEPA push cleanly into the top right.*
+To separate encoder capacity from view design, we run a step-matched 2x2+1 factorial (480 gradient steps per cell, identical SIGReg loss) on Cora and WikiCS with SBERT text embeddings:
 
-The relationship is strikingly tight. Across all 60 runs, Mutual-10NN alignment predicts pure cold-start Mean Reciprocal Rank with **Pearson `r = 0.926`** (`Spearman rho = 0.846`), and within every single graph the correlation ranges from **`0.942` (BookHis) to `0.991` (PubMed)**.
+| Architecture and View (480 Steps, Pure Q) | Cora SBERT (MRR / AUC) | WikiCS SBERT (MRR / AUC) |
+| :--- | ---: | ---: |
+| AnonGCN + BadView (original BadView-SSL) | 0.032 / 0.652 | 0.048 / 0.737 |
+| AnonGCN + GoodView | 0.025 / 0.571 | 0.061 / 0.707 |
+| EmbGCN + BadView (learnable per-node embeddings) | 0.147 / 0.804 | 0.201 / 0.862 |
+| EmbGCN + GoodView (learnable per-node embeddings) | 0.153 / 0.816 | 0.131 / 0.799 |
+| EmbTable + GoodView (SIGReg-JEPA, Uniform-Reg) | 0.261 / 0.863 | 0.293 / 0.823 |
 
-Holding the SIGReg anti-collapse loss fixed and swapping only the view construction separates the plot into two clean regimes: `BadView-SSL` stays trapped in the bottom left (`0.025` to `0.126` MRR), while good-view `SIGReg-JEPA` and `Spectral-PPR` climb into the top right, delivering **2.3x to 12.6x** higher pure cold-start MRR.
+The control clarifies both sides of the picture. Anonymous 7-dimensional features cannot identify global graph coordinates even when paired with good views (0.025 on Cora, 0.061 on WikiCS). Giving `BadView-SSL` learnable per-node embeddings (`EmbGCN + BadView`) raises its pure MRR by 4.2x to 4.6x (0.147 on Cora, 0.201 on WikiCS), because edge-dropped message passing implicitly averages distinct subsets of a node's neighborhood. Nevertheless, removing GNN message passing and training direct per-node embeddings on good PPR views (`EmbTable + GoodView`) still leads matched-capacity `EmbGCN + BadView` by 1.5x to 1.8x at 480 steps and 2.1x at full convergence (0.432 versus 0.201 on WikiCS).
 
-| Dataset (Text Encoder) | Text-Cosine MRR | Sup-MLP MRR | BadView-SSL MRR | SIGReg-JEPA Bayes MRR | Spectral-PPR Bayes MRR |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| WikiCS (LLM2Vec) | 0.319 | 0.395 | 0.041 | 0.521 | **0.542** |
-| PubMed (RoBERTa) | 0.377 | 0.389 | 0.038 | **0.475** | 0.468 |
-| CiteSeer (OpenAI emb-3) | 0.461 | 0.457 | 0.064 | **0.503** | **0.503** |
-| Cora (OpenAI emb-3) | 0.365 | 0.370 | 0.027 | **0.428** | 0.423 |
-| BookHis (RoBERTa) | 0.369 | 0.395 | 0.126 | **0.426** | 0.414 |
+## Beyond homophily
 
-Across the full 20-configuration table, Platonic Graph Alignment with Bayesian score fusion outperforms both `Text-Cosine` and `Sup-MLP-Link` on **19 of 20** pairs. On WikiCS, even pure structural alignment with zero text score blending (`0.487` MRR for LLM2Vec) beats every baseline by a wide margin.
+An identity predictor minimizes squared distance between linked embeddings, maximizing tr(F^T K_S F) and keeping only positive (homophilic) eigenvalues. Whenever connected nodes play distinct roles (heterophily, where informative eigenvalues are negative), identity-predictor JEPA collapses toward chance.
 
-![Main cold-start Mean Reciprocal Rank comparison across five Text-Attributed Graphs](/images/platonic-graph-jepa/fig4_main_comparison.png)
-*Figure 3. Main benchmark comparison across all five Text-Attributed Graphs (3 seeds, 500 filtered negatives per edge). Good-view Platonic alignment consistently outperforms raw text cosine, supervised link MLPs, and same-node BadView-SSL without GNN message passing or negative edge sampling.*
+Theorem 3 proves that adding a learned linear predictor P_S changes the whitened encoder objective to maximizing ||F^T K_S F||_F^2, selecting the top-k eigenvectors by magnitude |lambda_i| and scoring candidate links through the signed bilinear form <P_S s_u, Q t_v>. Because naive alternating updates of encoder and predictor stall at the P = 0 saddle point under strong heterophily, we differentiate end-to-end through the closed-form ridge inner optimum P*(Z) inside each batch and enforce symmetry P* <- 0.5 (P* + P*^T) to match undirected graphs. On an 800-node 4-block cyclic stochastic block model at strong heterophily (h = 0.05), raw text cosine falls to 0.393 ROC-AUC and identity-predictor JEPA drops to 0.499, whereas signed spectral JEPA reaches 0.685 and neural bilevel SIGReg + P*(Z) reaches 0.711.
 
-## Moving beyond homophily with a learned predictor
+On real heterophilic benchmarks, combining symmetric signed operators with GCV-Ridge-Polar Stiefel alignment and Bayesian degree-adaptive fusion resolves both small-sample BoW overfitting on WebKB and manual whitening sensitivity on Amazon-ratings:
 
-Balestriero and LeCun left non-identity predictors as an open problem. On graphs, that limitation shows up immediately: an identity predictor minimizes `||z_u - z_v||^2`, which maximizes `tr(F^T K_S F)` and only keeps **positive** (homophilic) eigenvalues. Whenever connected nodes belong to distinct roles (heterophily, where informative eigenvalues are negative), identity-predictor JEPA collapses to random chance.
+| Dataset | Text-Cosine (MRR / AUC) | Signed+P_S v1 (MRR / AUC) | Signed+P_S v2 Bayes (MRR / AUC) | Bilevel v2 Bayes (MRR / AUC) |
+| :--- | ---: | ---: | ---: | ---: |
+| Wisconsin (5 seeds) | 0.121 / 0.604 | 0.217 / 0.758 | 0.304 / 0.739 | 0.287 / 0.754 |
+| Cornell (5 seeds) | 0.129 / 0.871 | 0.167 / 0.615 | 0.232 / 0.819 | 0.212 / 0.835 |
+| Texas (5 seeds) | 0.104 / 0.605 | 0.191 / 0.681 | 0.322 / 0.718 | 0.240 / 0.688 |
+| Amazon-ratings (3 seeds) | 0.158 / 0.650 | 0.259 / 0.815 (manual) | 0.275 / 0.813 (auto) | not run |
 
-In **Theorem 3**, we prove that equipping a whitened Structural JEPA with a learned linear predictor `P_S` changes the optimal objective from `tr(F^T K_S F)` to **`||F^T K_S F||_F^2`**. Instead of selecting the most positive eigenvalues, the model selects the top-`k` eigenvectors by **magnitude `|lambda_i|`** and learns `P_S* = diag(lambda_1, ..., lambda_k)` to score candidate links via the signed bilinear form `<P_S s_u, Q t_v>`.
+Across Wisconsin, Cornell, and Texas, PGJ v2 lifts cold-start MRR by +39% to +69% over v1 and recovers Cornell ROC-AUC from 0.615 to 0.819 (0.835 for symmetric neural bilevel). On 24.5k-node Amazon-ratings, zero-toggle GCV-Ridge-Polar matches manual FastText whitening on pure ROC-AUC (0.815) and reaches 0.275 Bayes MRR without dataset-specific tuning.
 
-Training that objective with SGD revealed a subtle trap: naive alternating updates of the encoder `Z` and predictor `P` stalled at the `P = 0` saddle point on strongly heterophilic graphs (`0.493` ROC-AUC). Differentiating end-to-end through the closed-form inner optimal predictor `P*(Z) = (1/B Z_u^T Z_u + eps I)^{-1} (1/B Z_u^T Z_v)` inside each minibatch eliminates the saddle point without any negative edge sampling, lifting strong-heterophily (`h = 0.05`) cyclic SBM accuracy to **0.711 ROC-AUC** (compared to `0.393` for raw text cosine and `0.499` for identity JEPA).
+## Few-shot anchors and transfer
 
-On real heterophilic benchmarks, the same signed operator translates cleanly:
+Because Q is one orthogonal matrix rather than a deep neural network, small anchor sets suffice. On WikiCS (8,191 observed nodes), 256 paired anchors (3.1% of observed nodes) already beat full-text cosine similarity for both LLM2Vec and SBERT. Completely unpaired alignment via Entropic Gromov-Wasserstein (m = 0) outperforms random orthogonal rotation on stronger embeddings, yet remains vulnerable to discrete reflection and sign flips on SBERT; adding 16 paired anchors breaks those symmetries immediately and raises ROC-AUC from chance to 0.70 to 0.75.
 
-* **WebKB (5 seeds):** `Signed + P_S` beats both `Text-Cosine` and `Identity-JEPA` on Mean Reciprocal Rank across all three networks, nearly doubling `Text-Cosine` on Wisconsin (`0.218` vs `0.121` MRR; `0.755` vs `0.604` ROC-AUC) and Texas (`0.197` vs `0.104` MRR).
-* **Amazon-ratings (24k nodes, 3 seeds):** Whitening the skewed bag-of-FastText node features and applying `Signed + P_S` reaches **0.293 MRR / 0.809 ROC-AUC**, well ahead of raw `Text-Cosine` (`0.161 / 0.651`) and `Text-Whitened` (`0.267 / 0.764`).
+Fitting one projection Q_src strictly on a source graph and transferring it zero-shot to New-to-New cold-start links on a completely disjoint target graph retains 75.4% to 98.7% of in-domain MRR across six transfer pairs, including 98.7% from Cora to CiteSeer on SBERT and 92.8% from Wikipedia hyperlinks (WikiCS) to machine learning citations (Cora) on OpenAI text-embedding-3-large.
 
-## How few paired nodes do you actually need?
+## Where alignment fails
 
-Because `Q` is a single orthogonal matrix rather than a multi-layer neural network, it has very few degrees of freedom. That opens up two regimes that joint GNNs struggle with: **few-shot anchor alignment** and **zero-shot cross-graph transfer**.
+Three boundaries delineate when Platonic Graph Alignment breaks down:
 
-![Few-shot paired anchor scaling and unpaired Gromov-Wasserstein alignment on Cora and WikiCS](/images/platonic-graph-jepa/fig3_anchor_scaling.png)
-*Figure 4. Cold-start accuracy as a function of the number of paired anchor nodes m used to fit Q. On WikiCS (8,191 observed nodes), just 256 anchors (3.1% of the graph) already surpass full-text cosine similarity. Completely unpaired Gromov-Wasserstein (m = 0) beats random rotation on stronger embeddings, while 16 paired anchors immediately resolve rotational symmetries.*
+1. **View-kernel mismatch (`Platonic-Wiki-BERT`):** Trained to match Wikipedia sentences against visual photographs, `Platonic-Wiki-BERT` encodes visual scene similarity rather than citation or hyperlink structure. Mutual-10NN alignment drops to 0.074 to 0.168, and CiteSeer with `Platonic-Wiki-BERT` is the sole pair out of 20 in our main study where a supervised MLP edges out Platonic alignment (0.224 versus 0.218 MRR).
+2. **Disjoint latent worlds (`Roman-empire`):** Nodes in `Roman-empire` are sequential word tokens inside one long Wikipedia article, so topology encodes linear paragraph position while FastText features encode single-word identity. With almost no shared latent states between K_S and K_T, pure alignment stays near chance (0.527 ROC-AUC) and Bayesian fusion falls back to text (0.057 MRR versus 0.054 text cosine).
+3. **Warm-start pairwise topology:** When both endpoints already have rich observed neighborhoods, explicit pairwise encoders such as BUDDY can count exact common neighbors and triangles that decoupled node-level inner products cannot represent.
 
-* **Few-shot anchors:** On WikiCS, fitting `Q` on only **256 paired nodes (3.1% of observed nodes)** already outperforms full-text cosine similarity for both LLM2Vec (`0.340` vs `0.319` MRR) and SBERT (`0.242` vs `0.233` MRR).
-* **Unpaired alignment (`m = 0`):** Matching structural and textual clusters purely by Entropic Gromov-Wasserstein with zero paired nodes beats random orthogonal rotation on stronger embeddings (reaching `0.555` vs `0.477` ROC-AUC and `4x` Hits@10 on Cora OpenAI), yet remains vulnerable to global reflection and sign flips on SBERT. Adding just **16 paired anchors** breaks those symmetries immediately (`0.70` to `0.75` ROC-AUC).
-* **Zero-shot cross-graph transfer:** If we align two disjoint graphs into a shared spectral hub space (`k = 64`), fit `Q_src` purely on a source graph, and apply it with zero target-graph text pairs to a completely separate target graph, it retains **75.4% to 98.7%** of in-domain accuracy (`98.7%` Cora to CiteSeer, `96.0%` CiteSeer to Cora, and `92.8%` WikiCS to Cora on OpenAI embeddings).
+## Discussion and outlook
 
-## Where alignment breaks down
+Viewing an attributed graph as two independent modalities observing one relational world turns cold-start link prediction into cross-modal orthogonal alignment. A practitioner can train one topology-only structural JEPA on observed edges and swap in new frozen text encoders through a single closed-form GCV-Ridge-Polar SVD, without retraining a GNN or tuning negative edge samplers.
 
-A theory is only useful if it also tells you when a method will fail. Two deliberate negative controls and one architectural boundary mark the exact limits of Platonic Graph Alignment:
-
-1. **View-kernel mismatch (`Platonic-Wiki-BERT`):** Balestriero and LeCun's released `platonic-jepa-wiki-bert-l` was trained to match Wikipedia text against imagined *photographs* of visual scenes. Visual scene similarity is poorly aligned with academic citation topology. As Theorem 1 predicts, its Mutual-10NN alignment drops to `0.074` to `0.168`, and CiteSeer with `Platonic-Wiki-BERT` is the sole pair out of 20 where our method trails a supervised MLP (`0.218` vs `0.224`).
-2. **Disjoint latent worlds (`Roman-empire`):** In the `Roman-empire` graph, each node is a single token from one long Wikipedia article linked to the next word in the sentence. Graph topology encodes linear position inside the article, while FastText features encode single-word identity. Because the two modalities share almost no latent structure, pure cross-modal alignment stays near chance (`0.527` ROC-AUC) and Bayesian fusion appropriately falls back to text (`0.057` MRR vs `0.054` text cosine).
-3. **Cold-start vs. warm-start regimes:** Platonic Graph Alignment operates at the zero-edge and low-degree end of the spectrum. When *both* candidate endpoints already sit inside a dense observed graph with rich local neighborhoods, explicit pairwise encoders like BUDDY or LPFormer can count exact triangles and adaptively weight local common neighbors against global paths in ways decoupled node-level inner products cannot.
-
-## Looking forward
-
-Treating an attributed graph as two modalities observing one latent relational world simplifies cold-start link prediction dramatically. You do not need to retrain a GNN or sample negative edges every time a new foundation text encoder drops; you train one topology-only JEPA on good structural views, solve a single SVD, and plug in whatever text representation best matches the domain.
-
-The same geometry points to natural next steps. For semi-inductive nodes that arrive with one to three initial edges, Platonic-aligned vectors `Q t_v` can serve as warm initial embeddings inside pairwise warm-start architectures like LPFormer, bridging both ends of the degree spectrum. And beyond homogeneous text-attributed graphs, extending Theorem 3's learned bilinear predictor `P_S` to directed, temporal, and multi-relational knowledge graphs offers a direct path toward lightweight, negative-free graph world models.
-
----
-
-*Full proofs, all 60 configuration numbers, and experimental details are in the [preprint on Zenodo](https://doi.org/10.5281/zenodo.25229679).*
+Three open questions remain. First, Stage 1 is transductive over the observed graph, so incorporating newly accumulated edges after a cold-start node arrives requires incremental spectral or stochastic updates. Second, for semi-inductive nodes arriving with one to three edges, aligned vectors Q t_v can initialize pairwise warm-start models to combine cold-start generalization with local triangle counting. Third, extending Theorem 3's signed linear operator P_S to relation-specific matrices P_r offers a direct negative-free path toward cold-start link prediction on directed and multi-relational knowledge graphs.
