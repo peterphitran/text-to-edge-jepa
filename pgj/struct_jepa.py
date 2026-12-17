@@ -69,6 +69,8 @@ def sigreg_loss(z: torch.Tensor, num_slices: int = 256, num_knots: int = 17) -> 
 
     Multiplied by batch size B (the asymptotic Epps-Pulley test statistic) so the
     anti-collapse force stays properly scaled relative to MSE invariance loss.
+    Exploits exact even symmetry of the Epps-Pulley integrand on [-5, 5] (t=0 vanishes)
+    for a >2x speedup with identical mathematical value.
     """
     b, d = z.shape
     device = z.device
@@ -76,12 +78,13 @@ def sigreg_loss(z: torch.Tensor, num_slices: int = 256, num_knots: int = 17) -> 
     dirs = F.normalize(dirs, dim=0)
     proj = z @ dirs  # [B, M]
 
-    t = torch.linspace(-5.0, 5.0, num_knots, device=device)
-    dt = float(t[1] - t[0])
-    w = torch.exp(-0.5 * t * t) * dt
+    t_full = torch.linspace(-5.0, 5.0, num_knots, device=device)
+    dt = float(t_full[1] - t_full[0])
+    t = t_full[t_full > 0.0]  # positive half only; integrand is even and 0 at t=0
+    w = 2.0 * torch.exp(-0.5 * t * t) * dt
     target_cf = torch.exp(-0.5 * t * t)
 
-    angles = proj.unsqueeze(-1) * t.view(1, 1, -1)  # [B, M, T]
+    angles = proj.unsqueeze(-1) * t.view(1, 1, -1)  # [B, M, T+]
     cos_mean = torch.cos(angles).mean(dim=0)
     sin_mean = torch.sin(angles).mean(dim=0)
 
@@ -95,6 +98,7 @@ def _sample_ppr_walk_pairs(
     ppr_alpha: float,
     max_steps: int,
     rng: np.random.Generator,
+    uniform_start: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample good structural view pairs (u, v) from a geometric-length PPR random walk."""
     indptr = adj.indptr
@@ -104,8 +108,11 @@ def _sample_ppr_walk_pairs(
     if len(valid) == 0:
         return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
 
-    probs = deg[valid] / deg[valid].sum()
-    u = rng.choice(valid, size=num_pairs, p=probs)
+    if uniform_start:
+        u = rng.choice(valid, size=num_pairs, replace=True)
+    else:
+        probs = deg[valid] / deg[valid].sum()
+        u = rng.choice(valid, size=num_pairs, p=probs)
     cur = u.copy()
     steps = np.minimum(rng.geometric(p=1.0 - ppr_alpha, size=num_pairs), max_steps)
     for step in range(1, max_steps + 1):
@@ -133,11 +140,17 @@ def train_sigreg_struct_jepa(
     lr: float = 3e-2,
     seed: int = 0,
     device: str | None = None,
+    uniform_reg: bool = True,
+    uniform_start: bool = False,
+    num_slices: int = 256,
+    max_steps_per_epoch: int = 256,
 ) -> np.ndarray:
     """Train a stochastic Good-View Structural JEPA with LeJEPA's SIGReg (zero negatives).
 
     Positive pairs (u, v) are distinct nodes sampled from geometric PPR walks on G_obs.
     Anti-collapse uses Epps-Pulley SIGReg pushing embeddings toward N(0, I_dim).
+    When uniform_reg=True, SIGReg is applied to a uniformly sampled batch of non-isolated
+    nodes so the whitened marginal matches the uniform node marginal aligned in Stage 2.
     """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -154,18 +167,24 @@ def train_sigreg_struct_jepa(
     adj = sp.csr_matrix((np.ones(len(row), dtype=np.float32), (row, col)), shape=(n_obs, n_obs))
     deg = np.asarray(adj.sum(axis=1)).reshape(-1)
     non_iso = np.where(deg > 0)[0]
+    non_iso_t = torch.tensor(non_iso, dtype=torch.long, device=dev)
 
     raw_emb = nn.Embedding(n_obs, dim).to(dev)
     nn.init.normal_(raw_emb.weight, std=1.0)
     opt = torch.optim.Adam(raw_emb.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr * 0.05)
 
-    steps_per_epoch = max(8, min(256, (len(obs_edges) * 4) // batch_size + 1))
+    steps_per_epoch = max(8, min(max_steps_per_epoch, (len(obs_edges) * 4) // batch_size + 1))
     pairs_per_epoch = steps_per_epoch * batch_size
 
     for _ in range(epochs):
         u_np, v_np = _sample_ppr_walk_pairs(
-            adj, pairs_per_epoch, ppr_alpha=ppr_alpha, max_steps=max_steps, rng=rng
+            adj,
+            pairs_per_epoch,
+            ppr_alpha=ppr_alpha,
+            max_steps=max_steps,
+            rng=rng,
+            uniform_start=uniform_start,
         )
         u_t = torch.tensor(u_np, dtype=torch.long, device=dev)
         v_t = torch.tensor(v_np, dtype=torch.long, device=dev)
@@ -177,7 +196,11 @@ def train_sigreg_struct_jepa(
             zv = raw_emb(bv)
 
             inv_loss = F.mse_loss(zu, zv)
-            reg_loss = 0.5 * (sigreg_loss(zu) + sigreg_loss(zv))
+            if uniform_reg and len(non_iso) > 0:
+                u_idx = non_iso_t[torch.randint(0, len(non_iso), (len(bu),), device=dev)]
+                reg_loss = sigreg_loss(raw_emb(u_idx), num_slices=num_slices)
+            else:
+                reg_loss = 0.5 * (sigreg_loss(zu, num_slices=num_slices) + sigreg_loss(zv, num_slices=num_slices))
             loss = (1.0 - sigreg_weight) * inv_loss + sigreg_weight * reg_loss
 
             opt.zero_grad()
@@ -210,11 +233,14 @@ def train_bilevel_sigreg_predictor_jepa(
     lr: float = 4e-2,
     seed: int = 0,
     device: str | None = None,
+    symmetric_predictor: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Stochastic Good-View Structural JEPA with differentiable bilevel predictor P*(Z) (Theorem 3).
 
     Recovers both positive (homophilic) and negative (heterophilic) graphon link modes
     with zero negative edge sampling and zero P=0 saddle point.
+    When symmetric_predictor=True, enforces symmetry P* = 0.5*(P* + P*^T) matching the
+    undirected Theorem 3 optimum P*(F) = F^T K_S F.
     """
     torch.manual_seed(seed)
     dev = torch.device(device or ("mps" if torch.backends.mps.is_available() else "cpu"))
@@ -255,7 +281,12 @@ def train_bilevel_sigreg_predictor_jepa(
             else:
                 p_star = torch.linalg.solve(cov_u, cross.T).T
 
-            inv = F.mse_loss(zu @ p_star.T, zv)
+            if symmetric_predictor:
+                p_star = 0.5 * (p_star + p_star.T)
+                inv = 0.5 * (F.mse_loss(zu @ p_star.T, zv) + F.mse_loss(zv @ p_star.T, zu))
+            else:
+                inv = F.mse_loss(zu @ p_star.T, zv)
+
             reg = 0.5 * (sigreg_loss(zu, num_slices=128) + sigreg_loss(zv, num_slices=128)) / bs
             loss = inv + sigreg_weight * reg
 
@@ -273,6 +304,8 @@ def train_bilevel_sigreg_predictor_jepa(
         a = (zu_all.T @ zu_all) / max(1, n_dir) + 0.05 * np.eye(dim)
         b = (zu_all.T @ zv_all) / max(1, n_dir)
         p_final = np.linalg.solve(a, b).T
+        if symmetric_predictor:
+            p_final = 0.5 * (p_final + p_final.T)
 
     emb = np.zeros((num_nodes, dim), dtype=np.float64)
     emb[obs_nodes] = z_final
@@ -375,6 +408,133 @@ def train_badview_struct_ssl(
 
     with torch.no_grad():
         z_final = model(x_t, a_full).numpy()
+
+    emb = np.zeros((num_nodes, dim), dtype=np.float64)
+    emb[obs_nodes] = z_final
+    return emb
+
+
+def train_matched_view_control(
+    num_nodes: int,
+    obs_edges: np.ndarray,
+    obs_nodes: np.ndarray,
+    arch: str = "emb_gcn",
+    view: str = "bad",
+    dim: int = 128,
+    epochs: int = 120,
+    steps_per_epoch: int = 1,
+    edge_drop: float = 0.3,
+    feat_mask: float = 0.3,
+    ppr_alpha: float = 0.85,
+    max_steps: int = 8,
+    sigreg_weight: float = 0.15,
+    lr: float = 1e-2,
+    seed: int = 0,
+) -> np.ndarray:
+    """Matched-architecture factorial control isolating view design from encoder capacity.
+
+    arch:
+      - "anon_gcn": 2-layer GCN over 7 anonymous topological features (log-deg + 6-step RWSE)
+      - "emb_gcn":  2-layer GCN over learnable per-node embeddings (full node identifiability)
+    view:
+      - "bad":  two random edge-drop + feature-mask corruptions of the SAME node
+      - "good": distinct linked nodes (u, v) sampled from geometric PPR walks on G_obs
+    """
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+
+    n_obs = len(obs_nodes)
+    node_to_local = np.full(num_nodes, -1, dtype=np.int64)
+    node_to_local[obs_nodes] = np.arange(n_obs, dtype=np.int64)
+    u_loc = node_to_local[obs_edges[:, 0]]
+    v_loc = node_to_local[obs_edges[:, 1]]
+    row = np.concatenate([u_loc, v_loc])
+    col = np.concatenate([v_loc, u_loc])
+    adj = sp.csr_matrix((np.ones(len(row), dtype=np.float32), (row, col)), shape=(n_obs, n_obs))
+    deg = np.asarray(adj.sum(axis=1)).reshape(-1)
+
+    def _norm_adj(keep_mask: np.ndarray) -> torch.Tensor:
+        ku = u_loc[keep_mask]
+        kv = v_loc[keep_mask]
+        r = np.concatenate([ku, kv, np.arange(n_obs)])
+        c = np.concatenate([kv, ku, np.arange(n_obs)])
+        a = sp.csr_matrix((np.ones(len(r), dtype=np.float32), (r, c)), shape=(n_obs, n_obs))
+        d = np.asarray(a.sum(axis=1)).reshape(-1)
+        inv_s = 1.0 / np.sqrt(np.maximum(d, 1e-12))
+        an = (sp.diags(inv_s) @ a @ sp.diags(inv_s)).tocoo()
+        idx = torch.tensor(np.vstack([an.row, an.col]), dtype=torch.long)
+        val = torch.tensor(an.data, dtype=torch.float32)
+        return torch.sparse_coo_tensor(idx, val, (n_obs, n_obs)).coalesce()
+
+    class SimpleGCN(nn.Module):
+        def __init__(self, in_dim: int, hid_dim: int, out_dim: int):
+            super().__init__()
+            self.lin1 = nn.Linear(in_dim, hid_dim)
+            self.lin2 = nn.Linear(hid_dim, out_dim)
+
+        def forward(self, x: torch.Tensor, a_sp: torch.Tensor) -> torch.Tensor:
+            h = torch.sparse.mm(a_sp, x)
+            h = F.gelu(self.lin1(h))
+            h = torch.sparse.mm(a_sp, h)
+            return self.lin2(h)
+
+    a_full = _norm_adj(np.ones(len(u_loc), dtype=bool))
+
+    if arch == "anon_gcn":
+        x_fixed = torch.tensor(compute_anonymous_struct_features(adj, rw_steps=6), dtype=torch.float32)
+        model = SimpleGCN(x_fixed.shape[1], 128, dim)
+        params = list(model.parameters())
+        node_emb = None
+    elif arch == "emb_gcn":
+        node_emb = nn.Parameter(torch.randn(n_obs, dim) * 0.5)
+        model = SimpleGCN(dim, 128, dim)
+        params = [node_emb] + list(model.parameters())
+        x_fixed = None
+    else:
+        raise ValueError(f"Unknown arch: {arch}")
+
+    opt = torch.optim.Adam(params, lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr * 0.05)
+
+    for _ in range(epochs):
+        for _ in range(steps_per_epoch):
+            x_in = x_fixed if node_emb is None else node_emb
+            if view == "bad":
+                m1 = rng.random(len(u_loc)) > edge_drop
+                m2 = rng.random(len(u_loc)) > edge_drop
+                a1 = _norm_adj(m1)
+                a2 = _norm_adj(m2)
+                x1 = x_in * (torch.rand_like(x_in) > feat_mask).float()
+                x2 = x_in * (torch.rand_like(x_in) > feat_mask).float()
+                z1 = model(x1, a1)
+                z2 = model(x2, a2)
+                inv_loss = F.mse_loss(z1, z2)
+                if len(z1) > 2048:
+                    ridx = torch.randint(0, len(z1), (2048,))
+                    reg_loss = 0.5 * (sigreg_loss(z1[ridx], num_slices=128) + sigreg_loss(z2[ridx], num_slices=128))
+                else:
+                    reg_loss = 0.5 * (sigreg_loss(z1, num_slices=128) + sigreg_loss(z2, num_slices=128))
+            elif view == "good":
+                z = model(x_in, a_full)
+                n_pairs = min(2048, max(1024, len(obs_edges) * 2))
+                u_p, v_p = _sample_ppr_walk_pairs(adj, n_pairs, ppr_alpha=ppr_alpha, max_steps=max_steps, rng=rng)
+                zu = z[torch.tensor(u_p, dtype=torch.long)]
+                zv = z[torch.tensor(v_p, dtype=torch.long)]
+                inv_loss = F.mse_loss(zu, zv)
+                reg_loss = 0.5 * (sigreg_loss(zu, num_slices=128) + sigreg_loss(zv, num_slices=128))
+            else:
+                raise ValueError(f"Unknown view: {view}")
+
+            loss = (1.0 - sigreg_weight) * inv_loss + sigreg_weight * reg_loss
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+        sched.step()
+
+    with torch.no_grad():
+        x_in = x_fixed if node_emb is None else node_emb
+        z_final = model(x_in, a_full).numpy().astype(np.float64)
+        z_final[deg == 0] = 0.0
 
     emb = np.zeros((num_nodes, dim), dtype=np.float64)
     emb[obs_nodes] = z_final

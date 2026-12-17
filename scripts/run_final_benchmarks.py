@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from torch_geometric.datasets import HeterophilousGraphDataset, WebKB
 
-from pgj.alignment import PlatonicAligner, fit_learned_link_operator
+from pgj.alignment import PlatonicAligner, fit_gcv_ridge_aligner, fit_learned_link_operator
 from pgj.baselines import (
     score_text_cosine,
     score_text_knn_struct,
@@ -30,6 +30,7 @@ from pgj.struct_jepa import (
     compute_spectral_struct_jepa,
     train_badview_struct_ssl,
     train_bilevel_sigreg_predictor_jepa,
+    train_matched_view_control,
     train_sigreg_struct_jepa,
 )
 
@@ -98,17 +99,27 @@ def run_main_dataset(
         sub_loc = rng.choice(non_iso, size=min(500, len(non_iso)), replace=False)
         sub_ids = split.obs_nodes[sub_loc]
 
-        # Pure topology structural encoders (uncapped SIGReg-JEPA!)
+        # Pure topology structural encoders (PGJ v2: uniform-node SIGReg + matched-capacity BadView control)
         s_ppr, _ = compute_spectral_struct_jepa(num_nodes, split.obs_edges, split.obs_nodes, dim=dim, mode="ppr")
         sig_epochs = 100 if num_nodes > 25000 else 140
         s_sig = train_sigreg_struct_jepa(
             num_nodes, split.obs_edges, split.obs_nodes, dim=dim,
             ppr_alpha=0.85, max_steps=8, epochs=sig_epochs, sigreg_weight=0.05, lr=3e-2, seed=seed,
+            uniform_reg=True,
         )
         s_bad = train_badview_struct_ssl(
             num_nodes, split.obs_edges, split.obs_nodes, dim=dim, epochs=120, seed=seed,
         )
-        struct_encoders = {"Spectral-PPR": s_ppr, "SIGReg-JEPA": s_sig, "BadView-SSL": s_bad}
+        s_bad_emb = train_matched_view_control(
+            num_nodes, split.obs_edges, split.obs_nodes, arch="emb_gcn", view="bad",
+            dim=dim, epochs=120, steps_per_epoch=4, lr=1e-2, sigreg_weight=0.15, seed=seed,
+        )
+        struct_encoders = {
+            "Spectral-PPR": s_ppr,
+            "SIGReg-JEPA": s_sig,
+            "BadView-EmbGCN": s_bad_emb,
+            "BadView-SSL": s_bad,
+        }
 
         s_out: dict = {}
         for enc_name, t_emb in text_embs.items():
@@ -149,9 +160,8 @@ def run_main_dataset(
                     }
 
             for s_name, s_emb in struct_encoders.items():
-                al = PlatonicAligner.fit(
-                    s_emb[split.obs_nodes], t_emb[split.obs_nodes], non_iso,
-                    mode="stiefel", text_whiten=False, struct_whiten=False, l2_norm=True,
+                al, _ = fit_gcv_ridge_aligner(
+                    s_emb[split.obs_nodes], t_emb[split.obs_nodes], non_iso, polar=True,
                 )
                 tau0 = select_bayes_tau0_on_val(al, s_emb, t_emb, split.obs_deg, split.obs_nodes, val_no, val_no_negs, seed)
                 no_pure = evaluate_link_ranking(*al.score_new_old(s_emb, t_emb, test_no, test_no_negs))
@@ -223,6 +233,7 @@ def run_heterophilic_multiseed() -> dict:
             sp = make_cold_start_split(int(dw.num_nodes), edges, seed=seed)
             if len(sp.test_new_old) == 0:
                 continue
+            val_negs = sample_eval_negatives(sp.val_new_old, sp.obs_nodes, sp.all_adj, 1, 0, num_neg=100, seed=seed + 500)
             negs = sample_eval_negatives(sp.test_new_old, sp.obs_nodes, sp.all_adj, 1, 0, num_neg=100, seed=seed + 1000)
             non_iso = np.where(sp.obs_deg[sp.obs_nodes] > 0)[0]
             k_use = min(32, len(non_iso) - 2)
@@ -230,17 +241,29 @@ def run_heterophilic_multiseed() -> dict:
             s_id, _ = compute_spectral_struct_jepa(int(dw.num_nodes), sp.obs_edges, sp.obs_nodes, dim=k_use, mode="adj", signed=False)
             s_sg, eig_sg = compute_spectral_struct_jepa(int(dw.num_nodes), sp.obs_edges, sp.obs_nodes, dim=k_use, mode="adj", signed=True)
             p_sg = fit_learned_link_operator(s_sg / (np.linalg.norm(s_sg, axis=1, keepdims=True) + 1e-12), sp.obs_edges, ridge=1.0)
-            s_neu, p_neu = train_bilevel_sigreg_predictor_jepa(int(dw.num_nodes), sp.obs_edges, sp.obs_nodes, dim=k_use, epochs=150, seed=seed)
+            p_sg = 0.5 * (p_sg + p_sg.T)
+            s_neu, p_neu = train_bilevel_sigreg_predictor_jepa(
+                int(dw.num_nodes), sp.obs_edges, sp.obs_nodes, dim=k_use, epochs=150, seed=seed, symmetric_predictor=True
+            )
 
-            al_id = PlatonicAligner.fit(s_id[sp.obs_nodes], xw[sp.obs_nodes], non_iso, mode="stiefel", text_whiten=False, l2_norm=True)
-            al_sg = PlatonicAligner.fit(s_sg[sp.obs_nodes], xw[sp.obs_nodes], non_iso, mode="stiefel", text_whiten=False, l2_norm=True, link_op=p_sg)
-            al_neu = PlatonicAligner.fit(s_neu[sp.obs_nodes], xw[sp.obs_nodes], non_iso, mode="stiefel", text_whiten=False, l2_norm=True, link_op=p_neu)
+            al_id, _ = fit_gcv_ridge_aligner(s_id[sp.obs_nodes], xw[sp.obs_nodes], non_iso, polar=True)
+            al_sg, _ = fit_gcv_ridge_aligner(s_sg[sp.obs_nodes], xw[sp.obs_nodes], non_iso, polar=True, link_op=p_sg)
+            al_neu, _ = fit_gcv_ridge_aligner(s_neu[sp.obs_nodes], xw[sp.obs_nodes], non_iso, polar=True, link_op=p_neu)
+
+            tau_sg = select_bayes_tau0_on_val(al_sg, s_sg, xw, sp.obs_deg, sp.obs_nodes, sp.val_new_old, val_negs, seed)
+            tau_neu = select_bayes_tau0_on_val(al_neu, s_neu, xw, sp.obs_deg, sp.obs_nodes, sp.val_new_old, val_negs, seed)
 
             runs.append({
                 "Text-Cosine": evaluate_link_ranking(*score_text_cosine(xw, sp.test_new_old, negs, 1, 0)),
                 "Identity-JEPA": evaluate_link_ranking(*al_id.score_new_old(s_id, xw, sp.test_new_old, negs)),
                 "Signed+P_S": evaluate_link_ranking(*al_sg.score_new_old(s_sg, xw, sp.test_new_old, negs)),
+                "Signed+P_S (Bayes)": evaluate_link_ranking(
+                    *al_sg.score_new_old_bayes_fused(s_sg, xw, sp.obs_deg, sp.obs_nodes, sp.test_new_old, negs, tau0=tau_sg, seed=seed)
+                ),
                 "Neural-Bilevel+P*": evaluate_link_ranking(*al_neu.score_new_old(s_neu, xw, sp.test_new_old, negs)),
+                "Neural-Bilevel+P* (Bayes)": evaluate_link_ranking(
+                    *al_neu.score_new_old_bayes_fused(s_neu, xw, sp.obs_deg, sp.obs_nodes, sp.test_new_old, negs, tau0=tau_neu, seed=seed)
+                ),
             })
 
         out[name] = {
@@ -274,16 +297,19 @@ def run_heterophilic_multiseed() -> dict:
     for seed in [0, 1, 2]:
         sp = make_cold_start_split(int(d.num_nodes), edges, seed=seed)
         rng = np.random.default_rng(seed + 99)
+        val_no = sp.val_new_old[rng.choice(len(sp.val_new_old), size=3000, replace=False)]
         test_no = sp.test_new_old[rng.choice(len(sp.test_new_old), size=3000, replace=False)]
+        val_negs = sample_eval_negatives(val_no, sp.obs_nodes, sp.all_adj, 1, 0, num_neg=200, seed=seed + 500)
         negs = sample_eval_negatives(test_no, sp.obs_nodes, sp.all_adj, 1, 0, num_neg=500, seed=seed + 1000)
         non_iso = np.where(sp.obs_deg[sp.obs_nodes] > 0)[0]
         s_ppr, _ = compute_spectral_struct_jepa(int(d.num_nodes), sp.obs_edges, sp.obs_nodes, dim=256, mode="ppr")
-        al = PlatonicAligner.fit(s_ppr[sp.obs_nodes], x[sp.obs_nodes], non_iso, mode="stiefel", text_whiten=True, whiten_reg=0.05, l2_norm=True)
+        al, _ = fit_gcv_ridge_aligner(s_ppr[sp.obs_nodes], x[sp.obs_nodes], non_iso, polar=True)
+        tau0 = select_bayes_tau0_on_val(al, s_ppr, x, sp.obs_deg, sp.obs_nodes, val_no, val_negs, seed)
         ar_runs.append({
             "Text-Cosine": evaluate_link_ranking(*score_text_cosine(x, test_no, negs, 1, 0)),
             "Text-Whitened": evaluate_link_ranking(*score_text_whitened_cosine(x, sp.obs_nodes, test_no, negs, 1, 0)),
             "Platonic-PPR-Pure": evaluate_link_ranking(*al.score_new_old(s_ppr, x, test_no, negs)),
-            "Platonic-PPR-Bayes": evaluate_link_ranking(*al.score_new_old_bayes_fused(s_ppr, x, sp.obs_deg, sp.obs_nodes, test_no, negs, tau0=3.0, seed=seed)),
+            "Platonic-PPR-Bayes": evaluate_link_ranking(*al.score_new_old_bayes_fused(s_ppr, x, sp.obs_deg, sp.obs_nodes, test_no, negs, tau0=tau0, seed=seed)),
         })
     out["Amazon-ratings"] = {
         "homophily": hom,

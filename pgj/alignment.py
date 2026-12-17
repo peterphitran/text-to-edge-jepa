@@ -295,6 +295,195 @@ def fit_subspace_stiefel_aligner(
     )
 
 
+def fit_auto_shrink_aligner(
+    struct_all_obs: np.ndarray,
+    text_all_obs: np.ndarray,
+    anchor_local_idx: np.ndarray,
+    mode: str = "stiefel",
+    ridge_alpha: float = 10.0,
+    link_op: np.ndarray | None = None,
+) -> tuple[PlatonicAligner, dict[str, float]]:
+    """Spectrum-adaptive shrinkage whitener + anchor-aware subspace Stiefel aligner.
+
+    Automatically adapts whitening strength and PCA rank cap strictly from unlabeled
+    observed text embeddings T_obs (zero edge or label leakage):
+      - Estimates Ledoit-Wolf / OAS shrinkage s on centered T_obs.
+      - Measures spectral anisotropy via top-10 variance concentration c10 and
+        effective-rank ratio erank / min(n, d).
+      - Applies partial OAS-shrunk whitening lambda_tilde^{-gamma} where gamma in [0, 0.5]
+        increases smoothly with anisotropy and decreases with high-dim estimation noise s.
+      - Caps text subspace rank to r <= max(k, m // 2) when m < 2*d to prevent
+        rectangular Stiefel overfitting in scarce-anchor or high-dimensional regimes.
+    """
+    from sklearn.covariance import OAS
+
+    x64 = np.asarray(text_all_obs, dtype=np.float64)
+    n_obs, d = x64.shape
+    m = len(anchor_local_idx)
+    k = struct_all_obs.shape[1]
+
+    mean_t = x64.mean(axis=0)
+    xc = x64 - mean_t
+
+    # Exact top spectrum via SVD (handles both d > n and n > d cleanly)
+    u_svd, s_vals, vt_svd = np.linalg.svd(xc, full_matrices=False)
+    eigvals = (s_vals ** 2) / max(1, n_obs - 1)
+    eigvecs = vt_svd.T  # [d, min(n_obs, d)]
+
+    pos = eigvals[eigvals > 1e-12]
+    total_var = float(pos.sum()) + 1e-12
+    p = pos / total_var
+    erank = float(np.exp(-np.sum(p * np.log(p + 1e-15))))
+    c10 = float(p[: min(10, len(p))].sum())
+    c1 = float(p[0]) if len(p) > 0 else 0.0
+
+    # OAS shrinkage on subsampled observations for speed
+    rng_oas = np.random.default_rng(0)
+    sub_idx = rng_oas.choice(n_obs, size=min(n_obs, 4096), replace=False) if n_obs > 4096 else np.arange(n_obs)
+    s_oas = float(OAS(assume_centered=True).fit(xc[sub_idx]).shrinkage_)
+
+    # Anisotropy-driven partial whitening exponent gamma in [0, 0.5]:
+    # Isotropic transformers have c10 ~ 0.24-0.33 (gamma ~ 0);
+    # Anisotropic bag-of-FastText has c10 ~ 0.48 and tiny s_oas (gamma -> 0.5).
+    aniso_excess = max(0.0, (c10 - 0.34) / 0.24)
+    gamma = float(np.clip(0.5 * aniso_excess * (1.0 - s_oas), 0.0, 0.5))
+
+    # Anchor-aware subspace cap prevents overfitting Q when d >> m (e.g. WebKB d=1703, m~130)
+    max_rank = len(eigvals)
+    if m < 2 * d:
+        r_cap = min(max_rank, max(k, m // 2))
+    else:
+        r_cap = max_rank
+
+    eig_r = eigvals[:r_cap]
+    vec_r = eigvecs[:, :r_cap]
+
+    mean_eig = total_var / max(1, d)
+    eig_shrunk = (1.0 - s_oas) * eig_r + s_oas * mean_eig
+    # Floor relative to mean eigenvalue so trailing modes never explode
+    eig_safe = np.maximum(eig_shrunk, 0.05 * mean_eig)
+
+    if gamma > 1e-4:
+        # Normalize scaling so overall variance is preserved
+        scale = (eig_safe / mean_eig) ** (-gamma)
+        transform_t = vec_r * scale[None, :]
+    else:
+        transform_t = vec_r
+
+    tw = Whitener(mean=mean_t, transform=transform_t)
+    sw = Whitener.fit(struct_all_obs, whiten=False)
+
+    t_anc = tw.apply(text_all_obs[anchor_local_idx], l2_norm=True)
+    s_anc = sw.apply(struct_all_obs[anchor_local_idx], l2_norm=True)
+
+    if mode == "stiefel":
+        u, _, vt = np.linalg.svd(s_anc.T @ t_anc, full_matrices=False)
+        q = u @ vt
+    elif mode == "ridge":
+        r_t = t_anc.shape[1]
+        a = t_anc.T @ t_anc + ridge_alpha * np.eye(r_t, dtype=np.float64)
+        b = t_anc.T @ s_anc
+        q = np.linalg.solve(a, b).T
+    else:
+        raise ValueError(f"Unknown alignment mode: {mode}")
+
+    op = np.eye(k, dtype=np.float64) if link_op is None else np.asarray(link_op, dtype=np.float64)
+    aligner = PlatonicAligner(
+        text_whitener=tw,
+        struct_whitener=sw,
+        Q=q,
+        link_op=op,
+        l2_norm=True,
+        mode=mode,
+    )
+    diag = {
+        "c1": c1,
+        "c10": c10,
+        "erank": erank,
+        "s_oas": s_oas,
+        "gamma": gamma,
+        "r_cap": float(r_cap),
+    }
+    return aligner, diag
+
+
+def fit_gcv_ridge_aligner(
+    struct_all_obs: np.ndarray,
+    text_all_obs: np.ndarray,
+    anchor_local_idx: np.ndarray,
+    polar: bool = True,
+    link_op: np.ndarray | None = None,
+) -> tuple[PlatonicAligner, dict[str, float]]:
+    """Closed-form GCV-tuned Ridge / Ridge-Polar Stiefel alignment across all d dimensions.
+
+    Solves W(lam) = S_A^T T_A (T_A^T T_A + lam I_d)^{-1} via thin SVD of T_A with lam
+    chosen strictly on anchors A by Generalized Cross-Validation (zero val/test leakage):
+      - For dominant anisotropic modes (sigma_i^2 >> lam), sigma_i/(sigma_i^2 + lam) ~ 1/sigma_i
+        automatically whitens stopword/anisotropic directions (e.g., FastText).
+      - For noisy trailing modes (sigma_i^2 << lam), sigma_i/(sigma_i^2 + lam) -> 0 smoothly
+        damps noise without hard-dropping low-variance predictive features (e.g., WebKB BoW).
+      - When polar=True, projects W(lam*) onto the Stiefel manifold (Q Q^T = I_k) via SVD.
+    """
+    tw = Whitener.fit(text_all_obs, whiten=False)
+    sw = Whitener.fit(struct_all_obs, whiten=False)
+
+    t_anc = tw.apply(text_all_obs[anchor_local_idx], l2_norm=True)  # [m, d]
+    s_anc = sw.apply(struct_all_obs[anchor_local_idx], l2_norm=True)  # [m, k]
+    m, d = t_anc.shape
+    k = s_anc.shape[1]
+
+    u_t, sig, vt_t = np.linalg.svd(t_anc, full_matrices=False)
+    sig2 = sig ** 2
+    y_proj = u_t.T @ s_anc  # [r, k]
+    y_norm2 = np.sum(y_proj ** 2, axis=1)  # [r]
+    rss_perp = max(0.0, float(np.sum(s_anc ** 2) - np.sum(y_norm2)))
+
+    mean_sig2 = float(np.mean(sig2[sig2 > 1e-12])) if np.any(sig2 > 1e-12) else 1.0
+    lam_grid = mean_sig2 * np.logspace(-3.0, 3.0, 49)
+
+    best_lam = mean_sig2
+    best_gcv = float("inf")
+    best_df = 0.0
+    for lam in lam_grid:
+        shrink = lam / (sig2 + lam)
+        rss = rss_perp + float(np.sum((shrink ** 2) * y_norm2))
+        df = float(np.sum(sig2 / (sig2 + lam)))
+        denom = max(1e-6, 1.0 - df / max(1, m))
+        gcv = rss / (denom * denom)
+        if gcv < best_gcv:
+            best_gcv = gcv
+            best_lam = float(lam)
+            best_df = df
+
+    filt = sig / (sig2 + best_lam)
+    w_ridge = (y_proj.T * filt[None, :]) @ vt_t  # [k, d]
+
+    if polar:
+        u_w, _, vt_w = np.linalg.svd(w_ridge, full_matrices=False)
+        q = u_w @ vt_w
+        al_mode = "stiefel"
+    else:
+        q = w_ridge
+        al_mode = "ridge"
+
+    op = np.eye(k, dtype=np.float64) if link_op is None else np.asarray(link_op, dtype=np.float64)
+    aligner = PlatonicAligner(
+        text_whitener=tw,
+        struct_whitener=sw,
+        Q=q,
+        link_op=op,
+        l2_norm=True,
+        mode=al_mode,
+    )
+    diag = {
+        "best_lam": best_lam,
+        "lam_over_mean_sig2": best_lam / (mean_sig2 + 1e-12),
+        "eff_df": best_df,
+        "eff_df_frac": best_df / max(1, m),
+    }
+    return aligner, diag
+
+
 def fit_learned_link_operator(
     struct_emb: np.ndarray,
     obs_edges: np.ndarray,
