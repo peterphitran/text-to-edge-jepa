@@ -16,10 +16,8 @@ def _sinkhorn(cost: np.ndarray, p: np.ndarray, q: np.ndarray, eps: float = 0.05,
     u = np.zeros_like(p)
     v = np.zeros_like(q)
     for _ in range(n_iter):
-        # Row normalization
         m_row = np.max(log_k + v[None, :], axis=1)
         u = log_p - (m_row + np.log(np.sum(np.exp(log_k + v[None, :] - m_row[:, None]), axis=1) + 1e-12))
-        # Col normalization
         m_col = np.max(log_k + u[:, None], axis=0)
         v = log_q - (m_col + np.log(np.sum(np.exp(log_k + u[:, None] - m_col[None, :]), axis=0) + 1e-12))
     return np.exp(log_k + u[:, None] + v[None, :])
@@ -34,23 +32,20 @@ def _entropic_gw(
     n_outer: int = 25,
     rng: np.random.Generator | None = None,
 ) -> tuple[np.ndarray, float]:
-    """Entropic Gromov-Wasserstein matching between two distance matrices C_S [L, L] and C_T [L, L]."""
+    """Entropic Gromov-Wasserstein matching between two distance matrices C_S and C_T."""
     l_s, l_t = len(p), len(q)
     if rng is None:
         gamma = np.outer(p, q)
     else:
-        # Random doubly-stochastic perturbation around outer(p, q) to escape local minima
         noise = rng.uniform(0.5, 1.5, size=(l_s, l_t))
         gamma = _sinkhorn(-np.log(noise), p, q, eps=0.5, n_iter=10)
 
     const_c = (c_s ** 2 @ p)[:, None] + (c_t ** 2 @ q)[None, :]
     for _ in range(n_outer):
         grad_cost = const_c - 2.0 * (c_s @ gamma @ c_t.T)
-        # Scale cost for numerical stability
         scale = float(np.std(grad_cost)) + 1e-8
         gamma = _sinkhorn(grad_cost / scale, p, q, eps=eps, n_iter=30)
 
-    # Exact GW objective (strictly unsupervised, used to select best restart!)
     loss = float(np.sum((const_c - 2.0 * (c_s @ gamma @ c_t.T)) * gamma))
     return gamma, loss
 
@@ -65,24 +60,13 @@ def fit_unpaired_geometric_aligner(
     refine_iters: int = 15,
     seed: int = 0,
 ) -> tuple[PlatonicAligner, dict]:
-    """Fit an orthogonal rotation Q in O(r) with ZERO paired nodes (m = 0).
-
-    1. Independently project unlabeled structure and unlabeled text to top-r PCA modes.
-    2. Cluster each point cloud into L k-means++ landmarks representing community geometry.
-    3. Solve Entropic Gromov-Wasserstein across multiple random restarts, picking the
-       lowest unsupervised GW loss (zero labels, zero pairs).
-    4. Extract initial Q via SVD Procrustes on the GW coupling and refine via unpaired
-       Sinkhorn-Procrustes on an unlabeled subsample of nodes.
-    """
+    """Fit an orthogonal map Q in O(r) with zero paired nodes (m = 0) via Entropic GW + Sinkhorn-Procrustes."""
     rng = np.random.default_rng(seed)
     s_raw = np.asarray(struct_all_obs[non_iso_local], dtype=np.float64)
     t_raw = np.asarray(text_all_obs[non_iso_local], dtype=np.float64)
 
-    k_s = s_raw.shape[1]
-    d_t = t_raw.shape[1]
-    r = min(subspace_dim, k_s, d_t)
+    r = min(subspace_dim, s_raw.shape[1], t_raw.shape[1])
 
-    # Independent unsupervised top-r PCA bases (no pairing used!)
     mean_s = s_raw.mean(axis=0)
     sc = s_raw - mean_s
     ev_s, evec_s = np.linalg.eigh((sc.T @ sc) / max(1, len(sc) - 1))
@@ -90,7 +74,7 @@ def fit_unpaired_geometric_aligner(
 
     mean_t = t_raw.mean(axis=0)
     tc = t_raw - mean_t
-    if d_t >= 1024:
+    if t_raw.shape[1] >= 1024:
         from sklearn.utils.extmath import randomized_svd
         _, _, vt = randomized_svd(tc.astype(np.float32), n_components=r, n_iter=4, random_state=seed)
         basis_t = vt.T.astype(np.float64)
@@ -100,11 +84,9 @@ def fit_unpaired_geometric_aligner(
 
     sw = Whitener(mean=mean_s, transform=basis_s)
     tw = Whitener(mean=mean_t, transform=basis_t)
-
     s_u = sw.apply(s_raw, l2_norm=True)
     t_u = tw.apply(t_raw, l2_norm=True)
 
-    # Cluster each modality independently into L landmarks (destroying all node-ID correspondence!)
     l_use = min(num_landmarks, len(s_u) // 4)
     km_s = MiniBatchKMeans(n_clusters=l_use, random_state=seed, n_init=3, batch_size=512).fit(s_u)
     km_t = MiniBatchKMeans(n_clusters=l_use, random_state=seed + 17, n_init=3, batch_size=512).fit(t_u)
@@ -119,7 +101,6 @@ def fit_unpaired_geometric_aligner(
     p_t = np.bincount(km_t.labels_, minlength=l_use).astype(np.float64)
     p_t = (p_t + 1e-6) / (p_t.sum() + 1e-6 * l_use)
 
-    # Pairwise cosine distance matrices within each modality
     c_s = np.clip(1.0 - cent_s @ cent_s.T, 0.0, 2.0)
     c_t = np.clip(1.0 - cent_t @ cent_t.T, 0.0, 2.0)
 
@@ -132,19 +113,15 @@ def fit_unpaired_geometric_aligner(
             best_loss = gw_loss
             best_gamma = gamma
 
-    # Initial rotation Q from GW landmark coupling
-    cross = cent_s.T @ best_gamma @ cent_t
-    u, _, vt = np.linalg.svd(cross, full_matrices=False)
+    u, _, vt = np.linalg.svd(cent_s.T @ best_gamma @ cent_t, full_matrices=False)
     q = u @ vt
 
-    # Unpaired Sinkhorn-Procrustes refinement on two independently shuffled subsamples (ZERO pairing!)
     n_ref = min(600, len(s_u))
     s_ref = s_u[rng.choice(len(s_u), size=n_ref, replace=False)]
     t_ref = t_u[rng.choice(len(t_u), size=n_ref, replace=False)]
     uni = np.full(n_ref, 1.0 / n_ref)
     for _ in range(refine_iters):
-        sim = s_ref @ (t_ref @ q.T).T  # [n_ref, n_ref]
-        cost = 1.0 - sim
+        cost = 1.0 - s_ref @ (t_ref @ q.T).T
         g_ref = _sinkhorn(cost, uni, uni, eps=0.05, n_iter=25)
         u, _, vt = np.linalg.svd(s_ref.T @ g_ref @ t_ref, full_matrices=False)
         q = u @ vt

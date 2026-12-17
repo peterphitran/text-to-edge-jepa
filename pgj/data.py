@@ -176,7 +176,6 @@ def sample_eval_negatives(
         q = int(pos_edges[i, query_col])
         forbidden = all_adj[q]
         chosen: set[int] = set()
-        # O(k_neg) fast rejection sampling using rng.integers
         attempts = 0
         while len(chosen) < k_neg and attempts < 20:
             need = k_neg - len(chosen)
@@ -194,7 +193,6 @@ def sample_eval_negatives(
             if len(valid) > 0:
                 extra = rng.choice(valid, size=need, replace=len(valid) < need)
             else:
-                # Pool has fewer non-neighbors than k_neg; sample remaining from already-chosen valid negatives
                 extra = rng.choice(list(chosen), size=need, replace=True)
             negs[i] = np.array(list(chosen) + [int(x) for x in extra], dtype=np.int64)
         else:

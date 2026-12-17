@@ -22,7 +22,6 @@ def evaluate_link_ranking(
     pos = np.asarray(pos_scores, dtype=np.float64)
     neg = np.asarray(neg_scores, dtype=np.float64)
 
-    # Optimistic-pessimistic midpoint rank (handles ties fairly without bias)
     greater = (neg > pos[:, None]).sum(axis=1)
     equal = (neg == pos[:, None]).sum(axis=1)
     ranks = 1.0 + greater + 0.5 * equal
@@ -31,7 +30,6 @@ def evaluate_link_ranking(
     hits10 = float(np.mean(ranks <= 10.0))
     hits50 = float(np.mean(ranks <= 50.0))
 
-    # 1:1 matched ROC-AUC using first negative per positive (unbiased random negative)
     y_true = np.concatenate([np.ones(len(pos)), np.zeros(len(pos))])
     y_score = np.concatenate([pos, neg[:, 0]])
     auc = float(roc_auc_score(y_true, y_score))

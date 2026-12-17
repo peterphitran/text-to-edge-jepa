@@ -125,7 +125,6 @@ def train_and_score_supervised_mlp(
     rng = np.random.default_rng(seed)
 
     dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    # Standardize text strictly on obs_nodes
     mu = text_emb[obs_nodes].mean(axis=0, keepdims=True)
     sd = text_emb[obs_nodes].std(axis=0, keepdims=True) + 1e-6
     x_all = torch.tensor((text_emb - mu) / sd, dtype=torch.float32, device=dev)
@@ -172,14 +171,12 @@ def train_and_score_supervised_mlp(
     with torch.no_grad():
         z_np = model(x_all).cpu().numpy()
 
-    # New-to-Existing: query=col 1 (v_new), target=col 0 (u_obs)
     no_pos = np.sum(z_np[new_old_pos[:, 1]] * z_np[new_old_pos[:, 0]], axis=1)
-    no_neg = np.einsum("ek,enk->en", z_np[new_old_pos[:, 1]], z_np[new_old_neg])
+    no_neg = _chunked_neg_dot(z_np[new_old_pos[:, 1]], z_np, new_old_neg)
 
-    # New-to-New: query=col 0, target=col 1
     if len(new_new_pos) > 0:
         nn_pos = np.sum(z_np[new_new_pos[:, 0]] * z_np[new_new_pos[:, 1]], axis=1)
-        nn_neg = np.einsum("ek,enk->en", z_np[new_new_pos[:, 0]], z_np[new_new_neg])
+        nn_neg = _chunked_neg_dot(z_np[new_new_pos[:, 0]], z_np, new_new_neg)
     else:
         nn_pos, nn_neg = np.zeros(0), np.zeros((0, 0))
 
@@ -267,11 +264,11 @@ def train_and_score_graphsage(
         z_np = model(x_all, a_sp).numpy()
 
     no_pos = np.sum(z_np[new_old_pos[:, 1]] * z_np[new_old_pos[:, 0]], axis=1)
-    no_neg = np.einsum("ek,enk->en", z_np[new_old_pos[:, 1]], z_np[new_old_neg])
+    no_neg = _chunked_neg_dot(z_np[new_old_pos[:, 1]], z_np, new_old_neg)
 
     if len(new_new_pos) > 0:
         nn_pos = np.sum(z_np[new_new_pos[:, 0]] * z_np[new_new_pos[:, 1]], axis=1)
-        nn_neg = np.einsum("ek,enk->en", z_np[new_new_pos[:, 0]], z_np[new_new_neg])
+        nn_neg = _chunked_neg_dot(z_np[new_new_pos[:, 0]], z_np, new_new_neg)
     else:
         nn_pos, nn_neg = np.zeros(0), np.zeros((0, 0))
 

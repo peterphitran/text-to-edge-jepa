@@ -27,7 +27,6 @@ class Whitener:
         if not whiten:
             if max_dim is None or max_dim >= d:
                 return cls(mean=mean, transform=np.eye(d, dtype=np.float64))
-            # Isometric PCA denoising (orthonormal columns, preserves Stiefel geometry)
             if d >= 1024:
                 from sklearn.utils.extmath import randomized_svd
                 _, _, vt = randomized_svd(xc.astype(np.float32), n_components=max_dim, n_iter=4, random_state=0)
@@ -47,7 +46,6 @@ class Whitener:
             eigvals = eigvals[:max_dim]
             eigvecs = eigvecs[:, :max_dim]
 
-        # Scale regularization relative to mean variance so it is scale-invariant
         scale = float(np.mean(eigvals)) if len(eigvals) > 0 else 1.0
         eps = reg * max(scale, 1e-8)
         inv_sqrt = 1.0 / np.sqrt(eigvals + eps)
@@ -61,14 +59,28 @@ class Whitener:
         return z
 
 
+def _chunked_neg_score(
+    q_vecs: np.ndarray,
+    target_vecs: np.ndarray,
+    neg_targets: np.ndarray,
+    chunk: int = 256,
+) -> np.ndarray:
+    e, k_n = neg_targets.shape
+    out = np.empty((e, k_n), dtype=np.float64)
+    for start in range(0, e, chunk):
+        end = min(e, start + chunk)
+        out[start:end] = np.einsum("ek,enk->en", q_vecs[start:end], target_vecs[neg_targets[start:end]])
+    return out
+
+
 @dataclass
 class PlatonicAligner:
-    """Single orthogonal/Stiefel map Q from text space into structural JEPA space."""
+    """Single semi-orthogonal Stiefel map Q (Q Q^T = I_k) from text space into structural JEPA space."""
 
     text_whitener: Whitener
     struct_whitener: Whitener
-    Q: np.ndarray               # [k, r_t] orthonormal rows (Q Q^T = I_k) or ridge W
-    link_op: np.ndarray         # [k, k] structural link operator P_S (identity, diag lambda, or learned)
+    Q: np.ndarray
+    link_op: np.ndarray
     l2_norm: bool = True
     mode: str = "stiefel"
 
@@ -91,29 +103,23 @@ class PlatonicAligner:
         tw = Whitener.fit(text_all_obs, reg=whiten_reg, max_dim=text_max_dim, whiten=text_whiten)
         sw = Whitener.fit(struct_all_obs, reg=whiten_reg, whiten=struct_whiten)
 
-        t_anc = tw.apply(text_all_obs[anchor_local_idx], l2_norm=l2_norm)  # [m, r_t]
-        s_anc = sw.apply(struct_all_obs[anchor_local_idx], l2_norm=l2_norm)  # [m, k]
+        t_anc = tw.apply(text_all_obs[anchor_local_idx], l2_norm=l2_norm)
+        s_anc = sw.apply(struct_all_obs[anchor_local_idx], l2_norm=l2_norm)
         k = s_anc.shape[1]
 
         if mode == "stiefel":
-            # Solve max_{Q Q^T = I_k} tr(Q T^T S) via SVD of S^T T = U Sigma V^T -> Q = U V^T
-            cross = s_anc.T @ t_anc  # [k, r_t]
+            cross = s_anc.T @ t_anc
             u, _, vt = np.linalg.svd(cross, full_matrices=False)
-            q = u @ vt  # [k, r_t] with orthonormal rows (when r_t >= k)
+            q = u @ vt
         elif mode == "ridge":
-            # Ablation control: unconstrained regularized linear regression T -> S
             r_t = t_anc.shape[1]
             a = t_anc.T @ t_anc + ridge_alpha * np.eye(r_t, dtype=np.float64)
             b = t_anc.T @ s_anc
-            q = np.linalg.solve(a, b).T  # [k, r_t]
+            q = np.linalg.solve(a, b).T
         else:
             raise ValueError(f"Unknown alignment mode: {mode}")
 
-        if link_op is None:
-            op = np.eye(k, dtype=np.float64)
-        else:
-            op = np.asarray(link_op, dtype=np.float64)
-
+        op = np.eye(k, dtype=np.float64) if link_op is None else np.asarray(link_op, dtype=np.float64)
         return cls(
             text_whitener=tw,
             struct_whitener=sw,
@@ -140,23 +146,12 @@ class PlatonicAligner:
         pos_edges: np.ndarray,
         neg_targets: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Score cold-start New-to-Existing links.
-
-        pos_edges[:, 0] = u_obs, pos_edges[:, 1] = v_new.
-        neg_targets[i, j] = candidate u'_obs for query v_new = pos_edges[i, 1].
-        """
-        s_all = self.transform_struct(struct_all_nodes)
+        """Score cold-start New-to-Existing links (pos_edges[:, 0] = u_obs, pos_edges[:, 1] = v_new)."""
+        s_op = self.transform_struct(struct_all_nodes) @ self.link_op.T
         q_all = self.project_text(text_all_nodes)
-
-        u_pos = pos_edges[:, 0]
-        v_q = pos_edges[:, 1]
-
-        q_v = q_all[v_q]                          # [E, k]
-        s_u_pos = s_all[u_pos] @ self.link_op.T   # [E, k]
-        pos_scores = np.sum(s_u_pos * q_v, axis=1)
-
-        s_op = s_all @ self.link_op.T             # [N, k]
-        neg_scores = np.einsum("ek,enk->en", q_v, s_op[neg_targets])
+        q_v = q_all[pos_edges[:, 1]]
+        pos_scores = np.sum(s_op[pos_edges[:, 0]] * q_v, axis=1)
+        neg_scores = _chunked_neg_score(q_v, s_op, neg_targets)
         return pos_scores, neg_scores
 
     def score_new_new(
@@ -168,12 +163,10 @@ class PlatonicAligner:
         """Score cold-start New-to-New links between two unseen 0-edge nodes."""
         q_all = self.project_text(text_all_nodes)
         q_op = q_all @ self.link_op.T
-
         v1 = pos_edges[:, 0]
         v2 = pos_edges[:, 1]
-
         pos_scores = np.sum(q_op[v1] * q_all[v2], axis=1)
-        neg_scores = np.einsum("ek,enk->en", q_op[v1], q_all[neg_targets])
+        neg_scores = _chunked_neg_score(q_op[v1], q_all, neg_targets)
         return pos_scores, neg_scores
 
     def score_new_old_fused(
@@ -186,12 +179,7 @@ class PlatonicAligner:
         tau0: float = 3.0,
         obs_nodes: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Degree-adaptive Platonic Bayes fusion for cold-start New-to-Existing links.
-
-        Centers projected text q_all on observed nodes so isotropic structural states s_u
-        and projected text states q_u share zero mean (preventing anisotropic cone bias
-        that artificially inflates scores of degree-0 isolated nodes).
-        """
+        """Embedding-space degree-adaptive fusion for cold-start New-to-Existing links."""
         s_all = self.transform_struct(struct_all_nodes)
         q_raw = self.project_text(text_all_nodes)
         ref = obs_nodes if obs_nodes is not None else np.where(obs_deg > 0)[0]
@@ -199,21 +187,13 @@ class PlatonicAligner:
         q_all = q_centered / (np.linalg.norm(q_centered, axis=1, keepdims=True) + 1e-12)
 
         w = (obs_deg.astype(np.float64) / (obs_deg.astype(np.float64) + tau0))[:, None]
-        # Re-normalize after weighting only on non-isolated nodes; isolated nodes keep unit q_all
         fused = w * s_all + (1.0 - w) * q_all
         fused = fused / (np.linalg.norm(fused, axis=1, keepdims=True) + 1e-12)
         fused_op = fused @ self.link_op.T
 
-        u_pos = pos_edges[:, 0]
-        v_q = pos_edges[:, 1]
-        q_v = q_all[v_q]
-
-        pos_scores = np.sum(fused_op[u_pos] * q_v, axis=1)
-        e, k_n = neg_targets.shape
-        neg_scores = np.empty((e, k_n), dtype=np.float64)
-        for start in range(0, e, 256):
-            end = min(e, start + 256)
-            neg_scores[start:end] = np.einsum("ek,enk->en", q_v[start:end], fused_op[neg_targets[start:end]])
+        q_v = q_all[pos_edges[:, 1]]
+        pos_scores = np.sum(fused_op[pos_edges[:, 0]] * q_v, axis=1)
+        neg_scores = _chunked_neg_score(q_v, fused_op, neg_targets)
         return pos_scores, neg_scores
 
     def score_new_old_bayes_fused(
@@ -227,33 +207,26 @@ class PlatonicAligner:
         tau0: float = 3.0,
         seed: int = 0,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Bayesian score-level degree-adaptive fusion (lossless for high-dim LLM embeddings).
-
-        Fuses standardized Platonic structural-to-text score <P_S s_u, Q t_v> (precision ~ d_u)
-        with standardized full-dim text score <t_u, t_v> (precision ~ tau0). Calibration stats
-        are estimated strictly from random pairs inside obs_nodes (zero test leakage).
-        """
+        """Bayesian score-level degree-adaptive fusion calibrated strictly on random pairs in obs_nodes."""
         rng = np.random.default_rng(seed)
-        st_pos, st_neg = self.score_new_old(struct_all_nodes, text_all_nodes, pos_edges, neg_targets)
+        s_op = self.transform_struct(struct_all_nodes) @ self.link_op.T
+        q_all = self.project_text(text_all_nodes)
+
+        u_pos = pos_edges[:, 0]
+        v_q = pos_edges[:, 1]
+        q_v = q_all[v_q]
+        st_pos = np.sum(s_op[u_pos] * q_v, axis=1)
+        st_neg = _chunked_neg_score(q_v, s_op, neg_targets)
 
         t_unit = np.asarray(text_all_nodes, dtype=np.float32)
         t_unit = t_unit / (np.linalg.norm(t_unit, axis=1, keepdims=True) + 1e-12)
-        u_pos = pos_edges[:, 0]
-        v_q = pos_edges[:, 1]
         tc_pos = np.sum(t_unit[u_pos] * t_unit[v_q], axis=1).astype(np.float64)
-        e, k_n = neg_targets.shape
-        tc_neg = np.empty((e, k_n), dtype=np.float64)
-        for start in range(0, e, 256):
-            end = min(e, start + 256)
-            tc_neg[start:end] = np.einsum("ek,enk->en", t_unit[v_q[start:end]], t_unit[neg_targets[start:end]])
+        tc_neg = _chunked_neg_score(t_unit[v_q], t_unit, neg_targets)
 
-        # Zero-leakage global scale calibration on random non-isolated observed pairs
         non_iso = obs_nodes[obs_deg[obs_nodes] > 0]
         n_cal = min(5000, max(500, len(non_iso) * 2))
         ru = rng.choice(non_iso, size=n_cal, replace=True)
         rv = rng.choice(non_iso, size=n_cal, replace=True)
-        s_op = self.transform_struct(struct_all_nodes) @ self.link_op.T
-        q_all = self.project_text(text_all_nodes)
         cal_s = np.sum(s_op[ru] * q_all[rv], axis=1)
         cal_t = np.sum(t_unit[ru] * t_unit[rv], axis=1)
         mu_s, sd_s = float(np.mean(cal_s)), float(np.std(cal_s)) + 1e-8
@@ -276,34 +249,29 @@ def fit_subspace_stiefel_aligner(
     subspace_dim: int | None = None,
     link_op: np.ndarray | None = None,
 ) -> PlatonicAligner:
-    """Low-anchor Platonic aligner: restrict both unlabeled spaces to their top-r
-    unsupervised PCA/spectral modes before fitting an r x r orthogonal map Q."""
+    """Low-anchor Platonic aligner restricting both spaces to top-r PCA modes before fitting Q."""
     m = len(anchor_local_idx)
     k = struct_all_obs.shape[1]
     d = text_all_obs.shape[1]
     r = min(k, d, max(8, m // 2)) if subspace_dim is None else min(k, d, subspace_dim)
 
-    # Unsupervised top-r PCA basis on unlabeled text (no whitening)
     x64 = np.asarray(text_all_obs, dtype=np.float64)
     mean_t = x64.mean(axis=0)
     xc = x64 - mean_t
     if r < d:
         cov = (xc.T @ xc) / max(1, len(xc) - 1)
         eigvals, eigvecs = np.linalg.eigh(cov)
-        order = np.argsort(eigvals)[::-1][:r]
-        basis_t = eigvecs[:, order]
+        basis_t = eigvecs[:, np.argsort(eigvals)[::-1][:r]]
     else:
         basis_t = np.eye(d, dtype=np.float64)
 
-    # Unsupervised top-r PCA basis on unlabeled structure (equivalent to top-r spectral modes)
     s64 = np.asarray(struct_all_obs, dtype=np.float64)
     mean_s = s64.mean(axis=0)
     sc = s64 - mean_s
     if r < k:
         cov_s = (sc.T @ sc) / max(1, len(sc) - 1)
         ev_s, evec_s = np.linalg.eigh(cov_s)
-        order_s = np.argsort(ev_s)[::-1][:r]
-        basis_s = evec_s[:, order_s]
+        basis_s = evec_s[:, np.argsort(ev_s)[::-1][:r]]
     else:
         basis_s = np.eye(k, dtype=np.float64)
 
@@ -313,8 +281,7 @@ def fit_subspace_stiefel_aligner(
     t_anc = tw.apply(text_all_obs[anchor_local_idx], l2_norm=True)
     s_anc = sw.apply(struct_all_obs[anchor_local_idx], l2_norm=True)
 
-    cross = s_anc.T @ t_anc  # [r, r]
-    u, _, vt = np.linalg.svd(cross, full_matrices=False)
+    u, _, vt = np.linalg.svd(s_anc.T @ t_anc, full_matrices=False)
     q = u @ vt
 
     op = np.eye(r, dtype=np.float64) if link_op is None else np.asarray(link_op, dtype=np.float64)
@@ -336,7 +303,6 @@ def fit_learned_link_operator(
     """Fit linear structural predictor P_S minimizing sum_{(u,v) in E_obs} ||P_S s_u - s_v||^2."""
     u = obs_edges[:, 0]
     v = obs_edges[:, 1]
-    # Symmetrize undirected edges
     src = np.concatenate([u, v])
     dst = np.concatenate([v, u])
     s_src = struct_emb[src]

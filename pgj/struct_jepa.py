@@ -10,13 +10,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-def _build_obs_adj(num_nodes: int, obs_edges: np.ndarray) -> sp.csr_matrix:
-    row = np.concatenate([obs_edges[:, 0], obs_edges[:, 1]])
-    col = np.concatenate([obs_edges[:, 1], obs_edges[:, 0]])
-    data = np.ones(len(row), dtype=np.float64)
-    return sp.csr_matrix((data, (row, col)), shape=(num_nodes, num_nodes))
-
-
 def compute_spectral_struct_jepa(
     num_nodes: int,
     obs_edges: np.ndarray,
@@ -27,19 +20,7 @@ def compute_spectral_struct_jepa(
     mode: str = "ppr",
     signed: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Exact population optimum of a whitened good-view Structural JEPA on G_obs.
-
-    Uses regularized normalized adjacency A_tau = (D + tau I)^{-1/2} A (D + tau I)^{-1/2}
-    so small disconnected components do not hijack the top-k spectrum.
-
-    Args:
-        mode: "adj" (1-hop edge views) or "ppr" (multi-hop random-walk views).
-        signed: if True, selects top-k eigenvalues by magnitude (handles heterophily).
-
-    Returns:
-        emb: [num_nodes, dim] float64 structural embeddings (0 on val/test nodes)
-        eigvals: [dim] float64 transformed kernel eigenvalues
-    """
+    """Exact population optimum of a whitened good-view Structural JEPA on G_obs."""
     n_obs = len(obs_nodes)
     node_to_local = np.full(num_nodes, -1, dtype=np.int64)
     node_to_local[obs_nodes] = np.arange(n_obs, dtype=np.int64)
@@ -67,7 +48,6 @@ def compute_spectral_struct_jepa(
     eigvecs = eigvecs[:, order]
 
     if mode == "ppr":
-        # K_PPR = (1 - alpha) sum_{l>=1} alpha^{l-1} A_norm^l
         denom = np.clip(1.0 - ppr_alpha * eigvals, 1e-3, None)
         k_eigvals = (1.0 - ppr_alpha) * eigvals / denom
     elif mode == "adj":
@@ -75,9 +55,7 @@ def compute_spectral_struct_jepa(
     else:
         raise ValueError(f"Unknown spectral mode: {mode}")
 
-    # Degree-corrected spectral coordinates (population whitened JEPA optimum)
     coords = eigvecs * np.sqrt(n_obs)
-    # Weight slightly by |lambda|^{1/2} for standard inner product geometry
     weights = np.sqrt(np.maximum(np.abs(k_eigvals), 1e-8))
     weighted = coords * weights[None, :]
 
@@ -126,11 +104,9 @@ def _sample_ppr_walk_pairs(
     if len(valid) == 0:
         return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
 
-    # Start proportional to degree (stationary distribution p(u))
     probs = deg[valid] / deg[valid].sum()
     u = rng.choice(valid, size=num_pairs, p=probs)
     cur = u.copy()
-    # Geometric walk length with continuation prob ppr_alpha, clipped at max_steps
     steps = np.minimum(rng.geometric(p=1.0 - ppr_alpha, size=num_pairs), max_steps)
     for step in range(1, max_steps + 1):
         active = steps >= step
@@ -184,7 +160,6 @@ def train_sigreg_struct_jepa(
     opt = torch.optim.Adam(raw_emb.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr * 0.05)
 
-    # Scale steps per epoch with edge count so large graphs (e.g. 41k-node BookHis) get full coverage
     steps_per_epoch = max(8, min(256, (len(obs_edges) * 4) // batch_size + 1))
     pairs_per_epoch = steps_per_epoch * batch_size
 
@@ -212,10 +187,8 @@ def train_sigreg_struct_jepa(
 
     with torch.no_grad():
         z_final = raw_emb.weight.detach().cpu().numpy().astype(np.float64)
-        # Zero out isolated nodes (never sampled during walks)
         iso_mask = deg == 0
         z_final[iso_mask] = 0.0
-        # 1-step regularized message passing smooths sampling noise on low-degree nodes
         mean_deg = float(np.mean(deg[non_iso])) if len(non_iso) > 0 else 1.0
         d_inv = 1.0 / (deg + mean_deg + 1e-12)
         z_smooth = 0.5 * z_final + 0.5 * (sp.diags(d_inv) @ adj @ z_final)
@@ -277,7 +250,6 @@ def train_bilevel_sigreg_predictor_jepa(
 
             cov_u = (zu.T @ zu) / bs + 0.05 * eye_d
             cross = (zv.T @ zu) / bs
-            # MPS fallback to CPU for small dim x dim linear solve if needed
             if dev.type == "mps":
                 p_star = torch.linalg.solve(cov_u.cpu(), cross.T.cpu()).T.to(dev)
             else:
@@ -295,7 +267,6 @@ def train_bilevel_sigreg_predictor_jepa(
     with torch.no_grad():
         z_final = raw_emb.weight.detach().cpu().numpy().astype(np.float64)
         z_final[deg == 0] = 0.0
-        # Fit final closed-form link operator P_S on normalized embeddings over all observed edges
         z_norm = z_final / (np.linalg.norm(z_final, axis=1, keepdims=True) + 1e-12)
         zu_all = z_norm[src_np]
         zv_all = z_norm[dst_np]
@@ -310,13 +281,11 @@ def train_bilevel_sigreg_predictor_jepa(
 
 def compute_anonymous_struct_features(adj: sp.csr_matrix, rw_steps: int = 8) -> np.ndarray:
     """Compute purely topological node features (log-degree + RWSE return probs)."""
-    n = adj.shape[0]
     deg = np.asarray(adj.sum(axis=1)).reshape(-1)
     log_deg = np.log1p(deg)[:, None]
     d_inv = np.where(deg > 0, 1.0 / np.maximum(deg, 1e-12), 0.0)
-    rw = sp.diags(d_inv) @ adj  # random-walk transition matrix
+    rw = sp.diags(d_inv) @ adj
 
-    # Exact diagonal of RW^k via sparse power for small/medium graphs (or Hutchinson)
     feats = [log_deg]
     cur = rw.copy()
     for step in range(1, rw_steps + 1):
@@ -341,11 +310,7 @@ def train_badview_struct_ssl(
     lr: float = 5e-3,
     seed: int = 0,
 ) -> np.ndarray:
-    """Bad-View Structural SSL control (two corruptions of the same node/graph pulled together).
-
-    Uses identical SIGReg anti-collapse as Good-View Structural JEPA so the ONLY
-    difference is good views (distinct linked nodes) vs. bad views (two corruptions of one node).
-    """
+    """Bad-View Structural SSL control pulling two corruptions of the same node together."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
 
@@ -358,7 +323,6 @@ def train_badview_struct_ssl(
     col = np.concatenate([v_loc, u_loc])
     adj = sp.csr_matrix((np.ones(len(row), dtype=np.float32), (row, col)), shape=(n_obs, n_obs))
 
-    # Give each node anonymous structural features (log-degree + RWSE) plus small id-free noise
     x_np = compute_anonymous_struct_features(adj, rw_steps=6)
     x_t = torch.tensor(x_np, dtype=torch.float32)
 
@@ -401,7 +365,6 @@ def train_badview_struct_ssl(
 
         z1 = model(x1, a1)
         z2 = model(x2, a2)
-        # Bad view: pull two corruptions of the SAME node together
         inv_loss = F.mse_loss(z1, z2)
         reg_loss = 0.5 * (sigreg_loss(z1) + sigreg_loss(z2))
         loss = (1.0 - sigreg_weight) * inv_loss + sigreg_weight * reg_loss

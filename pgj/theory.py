@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from sklearn.metrics import roc_auc_score
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,8 +13,7 @@ from .struct_jepa import sigreg_loss
 
 def procrustes_distance(v_a: np.ndarray, v_b: np.ndarray) -> tuple[float, np.ndarray]:
     """Compute min_{Q in O(k)} ||V_a - V_b Q^T||_F and optimal Q."""
-    cross = v_a.T @ v_b
-    u, _, vt = np.linalg.svd(cross, full_matrices=False)
+    u, _, vt = np.linalg.svd(v_a.T @ v_b, full_matrices=False)
     q = u @ vt
     dist = float(np.linalg.norm(v_a - v_b @ q.T, "fro"))
     return dist, q
@@ -22,13 +22,9 @@ def procrustes_distance(v_a: np.ndarray, v_b: np.ndarray) -> tuple[float, np.nda
 def top_k_eigvecs(k_mat: np.ndarray, k: int, by_magnitude: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Return top-k eigenvectors (excluding trivial stationary mode if algebraic and eig~1)."""
     vals, vecs = np.linalg.eigh(k_mat)
-    if by_magnitude:
-        order = np.argsort(np.abs(vals))[::-1]
-    else:
-        order = np.argsort(vals)[::-1]
+    order = np.argsort(np.abs(vals) if by_magnitude else vals)[::-1]
     vals = vals[order]
     vecs = vecs[:, order]
-    # Drop the single trivial stationary eigenvector (lambda ~ 1, constant sign)
     if np.isclose(vals[0], 1.0, atol=1e-5) and (np.all(vecs[:, 0] >= -1e-6) or np.all(vecs[:, 0] <= 1e-6)):
         vals = vals[1:]
         vecs = vecs[:, 1:]
@@ -55,8 +51,7 @@ def make_random_symmetric_kernel(m: int, rng: np.random.Generator, clustered: bo
 
 
 def verify_theorem1_and_2a(num_worlds: int = 300, seed: int = 0) -> dict:
-    """Verify Theorem 1 (Davis-Kahan kernel mismatch) and Theorem 2a (cold-start link error)
-    across 300 random finite graphon worlds."""
+    """Verify Theorem 1 (Davis-Kahan kernel mismatch) and Theorem 2a (cold-start link error)."""
     rng = np.random.default_rng(seed)
     t1_emp, t1_bound = [], []
     t2_emp, t2_bound = [], []
@@ -71,13 +66,8 @@ def verify_theorem1_and_2a(num_worlds: int = 300, seed: int = 0) -> dict:
         pi_s, k_s = make_random_symmetric_kernel(m, rng, clustered=clustered)
         p_s = pi_s.sum(axis=1)
 
-        # Build a second kernel with the SAME marginal p_s by Sinkhorn-free convex mix with an independent kernel
-        indep = np.outer(p_s, p_s)
-        # Or mix with a permuted kernel having same marginal via doubly-stochastic perturbation
         raw_noise = rng.exponential(1.0, size=(m, m))
-        raw_noise = 0.5 * (raw_noise + raw_noise.T)
-        # Match marginal to p_s via fast Sinkhorn (15 iters)
-        r = raw_noise.copy()
+        r = 0.5 * (raw_noise + raw_noise.T)
         for _ in range(25):
             r = r * (p_s / (r.sum(axis=1) + 1e-12))[:, None]
             r = r * (p_s / (r.sum(axis=0) + 1e-12))[None, :]
@@ -91,10 +81,8 @@ def verify_theorem1_and_2a(num_worlds: int = 300, seed: int = 0) -> dict:
         d_inv_t = 1.0 / np.sqrt(p_t)
         k_t = (d_inv_t[:, None] * pi_t) * d_inv_t[None, :]
 
-        vals_s_all, _ = np.linalg.eigh(k_s)
-        vals_s_all = np.sort(vals_s_all)[::-1][1:]  # drop trivial 1
-        vals_t_all, _ = np.linalg.eigh(k_t)
-        vals_t_all = np.sort(vals_t_all)[::-1][1:]
+        vals_s_all = np.sort(np.linalg.eigh(k_s)[0])[::-1][1:]
+        vals_t_all = np.sort(np.linalg.eigh(k_t)[0])[::-1][1:]
 
         gamma_k = float(vals_s_all[k - 1] - vals_s_all[k])
         delta_k = float(vals_s_all[k - 1] - vals_t_all[k])
@@ -109,11 +97,7 @@ def verify_theorem1_and_2a(num_worlds: int = 300, seed: int = 0) -> dict:
         align_err, q_opt = procrustes_distance(v_s, v_t)
         dk_bound = float(np.sqrt(2.0) * diff_f / delta_k)
 
-        # Theorem 2a: cold-start link score RMSE with P_S = diag(vals_s)
         p_op = np.diag(vals_s)
-        # Exact population RMSE over (u, v) ~ p_s x p_s:
-        # Since F_S = D^{1/2} H_S = V_S, E_{u,v}[(<P_S h_S(u), Q h_T(v) - h_S(v)>)^2] = ||P_S (V_S - V_T Q^T)^T||_F^2
-        # Let's ALSO compute it explicitly by enumerating all (u, v) pairs weighted by p_s(u) p_s(v)!
         h_s = d_inv_s[:, None] * v_s
         h_t_rot = d_inv_s[:, None] * (v_t @ q_opt.T)
         oracle_scores = (h_s @ p_op.T) @ h_s.T
@@ -149,15 +133,12 @@ def verify_theorem1_and_2a(num_worlds: int = 300, seed: int = 0) -> dict:
 
 
 def verify_theorem2b_nuisance(seed: int = 0) -> dict:
-    """Verify Theorem 2b: Bad-View SSL encodes local nuisance whenever beta_nu > lambda_k,
-    while Good-View Structural JEPA has zero nuisance leakage."""
-    rng = np.random.default_rng(seed)
+    """Verify Theorem 2b: Bad-View SSL encodes local nuisance whenever beta_nu > lambda_k."""
+    del seed
     m_world = 8
     m_nuis = 4
     k = 4
 
-    # Construct an 8-state block-structured world kernel with clear k-th eigenvalue ~ 0.45
-    # so we observe the sharp phase transition in rho_bad right at beta = lambda_k!
     blocks = np.array([0, 0, 1, 1, 2, 2, 3, 3])
     raw = np.full((m_world, m_world), 0.05)
     for b in range(4):
@@ -169,20 +150,15 @@ def verify_theorem2b_nuisance(seed: int = 0) -> dict:
     p_w = pi_w.sum(axis=1)
     d_inv = 1.0 / np.sqrt(p_w)
     k_world = (d_inv[:, None] * pi_w) * d_inv[None, :]
-    w_vals, _ = np.linalg.eigh(k_world)
-    w_vals = np.sort(w_vals)[::-1]
-    lambda_k = float(w_vals[k])  # k-th non-trivial eigenvalue (index k after trivial 1 at 0)
+    w_vals = np.sort(np.linalg.eigh(k_world)[0])[::-1]
+    lambda_k = float(w_vals[k])
 
-    # Good-view operator on Z x N: K_world kron (1/m_nuis 11^T)
     u_nuis = np.full((m_nuis, m_nuis), 1.0 / m_nuis)
     k_good = np.kron(k_world, u_nuis)
     _, v_good = top_k_eigvecs(k_good, k, by_magnitude=False)
 
     def _scene_explained_fraction(v: np.ndarray) -> float:
-        # Reshape [M_world * M_nuis, k] -> [M_world, M_nuis, k], take E[f | z] over nuisance
-        vr = v.reshape(m_world, m_nuis, k)
-        cond_mean = vr.mean(axis=1)  # [M_world, k]
-        # Covariance of E[f | z] under uniform nuisance & world projection
+        cond_mean = v.reshape(m_world, m_nuis, k).mean(axis=1)
         cov_z = (cond_mean.T @ cond_mean) * m_nuis
         sv = np.linalg.svd(cov_z, compute_uv=False)
         return float(np.sum(np.sqrt(np.maximum(sv, 0.0))) / k)
@@ -192,7 +168,6 @@ def verify_theorem2b_nuisance(seed: int = 0) -> dict:
     betas = np.linspace(0.05, 0.95, 19)
     rho_bad_list = []
     for beta in betas:
-        # Bad-view operator: two corruptions of the SAME node retain world state (1-eps) and nuisance (beta)
         k_nu = beta * np.eye(m_nuis) + (1.0 - beta) * u_nuis
         k_bad = np.kron(k_world, k_nu)
         _, v_bad = top_k_eigvecs(k_bad, k, by_magnitude=False)
@@ -212,24 +187,16 @@ def verify_theorem3_heterophily_sweep(
     dim: int = 8,
     seed: int = 0,
 ) -> dict:
-    """Verify Theorem 3 across a controlled homophily-to-heterophily SBM sweep (h in 0.05..0.95).
-
-    Compares:
-      - Text-Cosine (homophily-hardcoded)
-      - Identity-Predictor JEPA (Theorem 3.1: collapses negative heterophilic eigenvalues)
-      - Learned-Predictor JEPA P_S (Theorem 3.2: recovers full signed spectrum, exact + neural SIGReg!)
-    """
+    """Verify Theorem 3 across a controlled homophily-to-heterophily SBM sweep (h in 0.05..0.95)."""
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
 
-    # Latent block assignment and text modality rendering each block with independent Gaussian noise
     blocks = rng.integers(0, n_blocks, size=n_nodes)
     centers_t = rng.normal(0, 1.0, size=(n_blocks, 32))
     centers_t /= np.linalg.norm(centers_t, axis=1, keepdims=True)
     text_emb = centers_t[blocks] + rng.normal(0, 0.25, size=(n_nodes, 32))
     text_emb /= np.linalg.norm(text_emb, axis=1, keepdims=True)
 
-    # Hold out 20% nodes as strict zero-edge cold-start test nodes
     perm = rng.permutation(n_nodes)
     n_obs = int(0.8 * n_nodes)
     obs = np.sort(perm[:n_obs])
@@ -239,9 +206,6 @@ def verify_theorem3_heterophily_sweep(
     sweep = []
 
     for h in homophily_grid:
-        # 4-block cyclic heterophilic-to-homophilic SBM:
-        # When h is low, block b connects strongly to block (b + 1) % 4 and (b - 1) % 4 (negative eigenvalues!)
-        # When h is high, block b connects strongly to itself (positive eigenvalues!)
         p_in = 0.08 * h + 0.002
         p_adj = 0.04 * (1.0 - h) + 0.002
         p_opp = 0.002
@@ -252,7 +216,6 @@ def verify_theorem3_heterophily_sweep(
             prob_mat[b, (b + 1) % n_blocks] = p_adj
             prob_mat[b, (b - 1) % n_blocks] = p_adj
 
-        # Sample undirected edges
         p_edge = prob_mat[blocks[:, None], blocks[None, :]]
         upper = np.triu(rng.random((n_nodes, n_nodes)) < p_edge, k=1)
         u_all, v_all = np.where(upper)
@@ -262,17 +225,8 @@ def verify_theorem3_heterophily_sweep(
 
         obs_mask = is_obs[u_all] & is_obs[v_all]
         u_obs, v_obs = u_all[obs_mask], v_all[obs_mask]
-
-        # Test New-to-Existing edges (u in obs, v in test)
-        m1 = is_obs[u_all] & (~is_obs[v_all])
-        m2 = (~is_obs[u_all]) & is_obs[v_all]
-        no_u = np.concatenate([u_all[m1], v_all[m2]])
-        no_v = np.concatenate([v_all[m1], u_all[m2]])
-
-        # Build ground-truth adjacency for strict AUC
         adj_full = upper | upper.T
 
-        # Build normalized adjacency on obs
         loc = np.full(n_nodes, -1, dtype=np.int64)
         loc[obs] = np.arange(n_obs)
         a_obs = np.zeros((n_obs, n_obs), dtype=np.float64)
@@ -285,34 +239,28 @@ def verify_theorem3_heterophily_sweep(
         vals, vecs = np.linalg.eigh(a_norm)
         k_use = min(dim, n_blocks)
 
-        # (1) Identity-predictor JEPA: top-k ALGEBRAIC eigenvalues (positive only!)
         ord_pos = np.argsort(vals)[::-1][:k_use]
         s_id = vecs[:, ord_pos] * np.sqrt(n_obs)
 
-        # (2) Learned-predictor JEPA (Theorem 3): top-k BY MAGNITUDE |lambda| + P_S = diag(lambda)
         ord_mag = np.argsort(np.abs(vals))[::-1][:k_use]
         s_signed = vecs[:, ord_mag] * np.sqrt(n_obs)
         p_signed = np.diag(vals[ord_mag])
 
-        # (3) Stochastic Neural SIGReg JEPA + Learned Linear Predictor P_S (end-to-end gradient descent!)
         s_neural, p_neural = _train_neural_sigreg_predictor(loc[u_obs], loc[v_obs], n_obs, k_use, seed=seed)
 
-        # Evaluate cold-start New-to-Existing ROC-AUC for each method
-        def _eval_auc(score_mat_obs_by_test: np.ndarray) -> float:
-            # score_mat[i_obs, j_test]
-            y_true = adj_full[np.ix_(obs, test)].reshape(-1).astype(np.int32)
-            y_score = score_mat_obs_by_test.reshape(-1)
-            from sklearn.metrics import roc_auc_score
-            return float(roc_auc_score(y_true, y_score))
+        y_true = adj_full[np.ix_(obs, test)].reshape(-1).astype(np.int32)
 
-        # Baseline: raw Text-Cosine
+        def _eval_auc(score_mat_obs_by_test: np.ndarray) -> float:
+            return float(roc_auc_score(y_true, score_mat_obs_by_test.reshape(-1)))
+
         auc_tc = _eval_auc(text_emb[obs] @ text_emb[test].T)
 
         def _align_and_score(s_obs: np.ndarray, p_op: np.ndarray | None) -> float:
             sn = s_obs / (np.linalg.norm(s_obs, axis=1, keepdims=True) + 1e-12)
-            t_o = text_emb[obs] - text_emb[obs].mean(axis=0, keepdims=True)
+            t_mean = text_emb[obs].mean(axis=0, keepdims=True)
+            t_o = text_emb[obs] - t_mean
             t_o = t_o / (np.linalg.norm(t_o, axis=1, keepdims=True) + 1e-12)
-            t_te = text_emb[test] - text_emb[obs].mean(axis=0, keepdims=True)
+            t_te = text_emb[test] - t_mean
             t_te = t_te / (np.linalg.norm(t_te, axis=1, keepdims=True) + 1e-12)
             u_m, _, vt_m = np.linalg.svd(sn.T @ t_o, full_matrices=False)
             q = u_m @ vt_m
@@ -322,18 +270,14 @@ def verify_theorem3_heterophily_sweep(
                 return _eval_auc(sn @ q_te.T)
             return _eval_auc((sn @ p_op.T) @ q_te.T)
 
-        auc_id = _align_and_score(s_id, None)
-        auc_signed = _align_and_score(s_signed, p_signed)
-        auc_neural = _align_and_score(s_neural, p_neural)
-
         sweep.append({
             "homophily": h,
             "min_eig": float(vals[ord_mag].min()),
             "max_eig": float(vals[ord_mag].max()),
             "auc_text_cosine": auc_tc,
-            "auc_identity_jepa": auc_id,
-            "auc_signed_spectral_jepa": auc_signed,
-            "auc_neural_sigreg_predictor_jepa": auc_neural,
+            "auc_identity_jepa": _align_and_score(s_id, None),
+            "auc_signed_spectral_jepa": _align_and_score(s_signed, p_signed),
+            "auc_neural_sigreg_predictor_jepa": _align_and_score(s_neural, p_neural),
         })
 
     return {"sweep": sweep}
@@ -347,13 +291,7 @@ def _train_neural_sigreg_predictor(
     epochs: int = 400,
     seed: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Train a neural Good-View Structural JEPA with exact bilevel predictor P*(Z) and SIGReg.
-
-    Differentiates end-to-end through the closed-form inner optimal predictor
-    P*(Z) = (Z_u^T Z_u / B + eps I)^{-1} (Z_u^T Z_v / B), minimizing
-        E[||P*(Z) z_u - z_v||^2] + lambda * SIGReg(Z)
-    with zero negative edges and no P=0 saddle point on heterophilic graphs.
-    """
+    """Train a neural Good-View Structural JEPA with differentiable bilevel predictor P*(Z) and SIGReg."""
     torch.manual_seed(seed)
     src = torch.tensor(np.concatenate([u_loc, v_loc]), dtype=torch.long)
     dst = torch.tensor(np.concatenate([v_loc, u_loc]), dtype=torch.long)
