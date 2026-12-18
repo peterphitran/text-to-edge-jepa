@@ -87,7 +87,7 @@ def write_paper_tab1(rows: list[dict], out_path: Path) -> None:
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. $^{\\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}",
+        "\\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. Identical Text-Cosine scores across the v1 and v2 runners confirm identical splits and negative pools for Sup-MLP and BadView-SSL. $^{\\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}",
         "\\label{tab:main_results}",
         "\\footnotesize",
         "\\renewcommand{\\arraystretch}{0.92}",
@@ -140,7 +140,7 @@ def write_paper_tab2(rows: list[dict], out_path: Path) -> None:
     lines = [
         "\\begin{table}[t]",
         "\\centering",
-        "\\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree fusion lifts WebKB MRR by 39\\% to 69\\% over v1, recovers Cornell ROC-AUC (0.615 to 0.819--0.835), and matches manual FastText whitening ROC-AUC on Amazon-ratings without dataset-specific tuning.}",
+        "\\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree fusion lifts WebKB MRR by 39\\% to 69\\% over v1, recovers Cornell ROC-AUC (0.615 in v1 to 0.819 for Signed+$P_S$ v2 and 0.835 for Bilevel+$P^\\star$ v2), and matches manual FastText whitening ROC-AUC on Amazon-ratings without dataset-specific tuning.}",
         "\\label{tab:heterophilic}",
         "\\footnotesize",
         "\\renewcommand{\\arraystretch}{0.92}",
@@ -236,6 +236,56 @@ def write_paper_tab4_factorial(rows_s1: list[dict], out_path: Path) -> None:
     out_path.write_text("\n".join(lines) + "\n")
 
 
+def write_paper_tab5_ablation(rows_s1: list[dict], out_path: Path) -> None:
+    """Export alignment-regularizer comparison (unwhitened Stiefel vs hard PCA cap vs raw GCV-Ridge vs GCV-Ridge-Polar)."""
+    datasets = [
+        ("WebKB-Wisconsin", "BoW-1703", "Wisconsin"),
+        ("WebKB-Cornell", "BoW-1703", "Cornell"),
+        ("WebKB-Texas", "BoW-1703", "Texas"),
+        ("Amazon-ratings", "FastText-300", "Amazon"),
+        ("CORA", "sbert", "Cora"),
+        ("WIKICS", "sbert", "WikiCS"),
+    ]
+    methods = [
+        ("Unwhitened Stiefel [Pure]", "Unwhitened Stiefel"),
+        ("AutoShrink (Hard Cap) [Pure]", "AutoShrink (Hard PCA Cap)"),
+        ("GCV-Ridge (Soft) [Pure]", "GCV-Ridge (unprojected)"),
+        ("GCV-Ridge-Polar Stiefel [Pure]", "GCV-Ridge-Polar (PGJ v2)"),
+    ]
+    lines = [
+        "\\begin{table*}[t]",
+        "\\centering",
+        "\\caption{Alignment-regularizer ablation (Pure $Q$ cold-start Mean Reciprocal Rank, zero manual whitening toggles; 5 seeds on WebKB, 3 seeds on Amazon-ratings, Cora SBERT, and WikiCS SBERT). Hard PCA truncation discards low-variance role keywords on WebKB, and unprojected GCV-Ridge degrades anisotropic FastText ranking on Amazon-ratings (0.181 vs.\\ 0.241); projecting the anchor-GCV ridge map onto the Stiefel manifold (GCV-Ridge-Polar) achieves the strongest overall pure alignment across all six benchmarks.}",
+        "\\label{tab:alignment_ablation}",
+        "\\footnotesize",
+        "\\renewcommand{\\arraystretch}{0.92}",
+        "\\setlength{\\tabcolsep}{5pt}",
+        "\\begin{tabular}{lrrrrrr}",
+        "\\toprule",
+        "Alignment Method (Pure $Q$) & Wisconsin & Cornell & Texas & Amazon & Cora & WikiCS \\\\",
+        "\\midrule",
+    ]
+    grid: dict[tuple[str, str], float] = {}
+    for ds_key, enc_key, _ in datasets:
+        for m_key, _ in methods:
+            r = _find(rows_s1, suite="part1_alignment_regularizers", dataset=ds_key, encoder=enc_key, method=m_key)
+            grid[(ds_key, m_key)] = float(r["mrr"])
+    col_best = {ds_key: max(grid[(ds_key, m_key)] for m_key, _ in methods) for ds_key, _, _ in datasets}
+    for m_key, m_lbl in methods:
+        vals = []
+        for ds_key, _, _ in datasets:
+            v = grid[(ds_key, m_key)]
+            s = f"{v:.3f}"
+            vals.append(f"\\textbf{{{s}}}" if abs(v - col_best[ds_key]) < 5e-4 else s)
+        lines.append(f"{m_lbl} & " + " & ".join(vals) + " \\\\")
+    lines.extend([
+        "\\bottomrule",
+        "\\end{tabular}",
+        "\\end{table*}",
+    ])
+    out_path.write_text("\n".join(lines) + "\n")
+
+
 async def main() -> None:
     snap_v2 = await qualia.table(table_id="C-ede5ecba521a").read()
     snap_s1 = await qualia.table(table_id="C-c1f330967c91").read()
@@ -244,6 +294,7 @@ async def main() -> None:
     write_paper_tab1(snap_v2["rows"], out_dir / "tab1_main.tex")
     write_paper_tab2(snap_v2["rows"], out_dir / "tab2_heterophilic.tex")
     write_paper_tab4_factorial(snap_s1["rows"], out_dir / "tab4_badview_factorial.tex")
+    write_paper_tab5_ablation(snap_s1["rows"], out_dir / "tab5_v2_ablation.tex")
     print(f"Synced verified PGJ v2 LaTeX tables in {out_dir}", flush=True)
 
 

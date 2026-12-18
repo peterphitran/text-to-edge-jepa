@@ -1,0 +1,18 @@
+\begin{table*}[t]
+\centering
+\caption{Alignment-regularizer ablation (Pure $Q$ cold-start Mean Reciprocal Rank, zero manual whitening toggles; 5 seeds on WebKB, 3 seeds on Amazon-ratings, Cora SBERT, and WikiCS SBERT). Hard PCA truncation discards low-variance role keywords on WebKB, and unprojected GCV-Ridge degrades anisotropic FastText ranking on Amazon-ratings (0.181 vs.\ 0.241); projecting the anchor-GCV ridge map onto the Stiefel manifold (GCV-Ridge-Polar) achieves the strongest overall pure alignment across all six benchmarks.}
+\label{tab:alignment_ablation}
+\footnotesize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Alignment Method (Pure $Q$) & Wisconsin & Cornell & Texas & Amazon & Cora & WikiCS \\
+\midrule
+Unwhitened Stiefel & 0.240 & 0.184 & 0.242 & 0.169 & 0.242 & 0.393 \\
+AutoShrink (Hard PCA Cap) & 0.225 & 0.160 & 0.223 & \textbf{0.245} & 0.242 & 0.393 \\
+GCV-Ridge (unprojected) & \textbf{0.264} & \textbf{0.209} & 0.213 & 0.181 & 0.228 & 0.403 \\
+GCV-Ridge-Polar (PGJ v2) & 0.263 & 0.198 & \textbf{0.255} & 0.241 & \textbf{0.255} & \textbf{0.412} \\
+\bottomrule
+\end{tabular}
+\end{table*}

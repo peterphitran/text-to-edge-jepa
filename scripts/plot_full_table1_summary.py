@@ -24,7 +24,7 @@ def _lookup(rows: list[dict], dataset: str, encoder: str, method: str) -> tuple[
 
 
 def make_figure(rows: list[dict], fig_dir: Path) -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.4), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(13.8, 5.2), constrained_layout=True)
 
     # ------------------------------------------------------------------
     # Panel (a): All 5 TAGs headline Bayes MRR (strongest encoder each)
@@ -90,13 +90,13 @@ def make_figure(rows: list[dict], fig_dir: Path) -> None:
     ax.scatter(v2_means, y, color=colors.theme_blue, s=40, marker="D", label="SIGReg v2 (Unif+GCV-RP)", zorder=4)
 
     for yi, m1, m2 in zip(y, v1_means, v2_means):
-        ax.text(m2 + 0.008, yi, f"+{m2 - m1:.3f}", va="center", ha="left", fontsize=7.2, color=colors.theme_blue)
+        ax.text(m2 + 0.008, yi, f"+{m2 - m1:.3f}", va="center", ha="left", fontsize=7.9, color=colors.theme_blue)
 
     ax.set_yticks(y)
-    ax.set_yticklabels([lbl for _, _, lbl in all_16], fontsize=7.6)
+    ax.set_yticklabels([lbl for _, _, lbl in all_16], fontsize=8.3)
     ax.invert_yaxis()
     ax.set_xlabel("Pure Cold-Start Link MRR (Q only)")
-    ax.set_xlim(0.20, 0.59)
+    ax.set_xlim(0.20, 0.61)
     ax.set_title("(b) Pure Alignment Gain (All 16 Configs)")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False, fontsize=8.2)
     ax.grid(axis="x", alpha=0.3)

@@ -1,6 +1,6 @@
 \begin{table*}[t]
 \centering
-\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. $^{\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}
+\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. Identical Text-Cosine scores across the v1 and v2 runners confirm identical splits and negative pools for Sup-MLP and BadView-SSL. $^{\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}
 \label{tab:main_results}
 \footnotesize
 \renewcommand{\arraystretch}{0.92}

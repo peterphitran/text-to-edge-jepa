@@ -1,7 +1,4 @@
-"""Generate publication-ready figures (PDF + 300-DPI PNG) for the Platonic Graph JEPA paper.
-
-Every figure labels both X and Y axes plainly and avoids redundant color encodings.
-"""
+"""Generate ZLab-compliant publication figures (vector PDF + 300-DPI PNG, sans-serif, LaTeX math)."""
 
 from __future__ import annotations
 
@@ -13,25 +10,33 @@ import numpy as np
 from scipy.stats import pearsonr, spearmanr
 
 
-# Okabe-Ito colorblind-safe palette
 PALETTE = {
-    "blue": "#0072B2",
+    "blue": "#1b76d2",
+    "indigo": "#483e8c",
+    "coral": "#dc8969",
     "orange": "#E69F00",
     "green": "#009E73",
     "vermilion": "#D55E00",
     "purple": "#CC79A7",
     "sky": "#56B4E9",
-    "slate": "#4D4D4D",
+    "slate": "#333333",
 }
 
 plt.rcParams.update({
-    "font.family": "serif",
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+    "mathtext.fontset": "dejavusans",
     "font.size": 10,
     "axes.titlesize": 11,
     "axes.labelsize": 10,
     "xtick.labelsize": 9,
     "ytick.labelsize": 9,
     "legend.fontsize": 8.5,
+    "text.color": "#111111",
+    "axes.edgecolor": "#222222",
+    "axes.labelcolor": "#111111",
+    "xtick.color": "#111111",
+    "ytick.color": "#111111",
     "axes.spines.top": False,
     "axes.spines.right": False,
     "axes.grid": True,
@@ -73,8 +78,7 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
         "BadView-SSL": ("^", "BadView-SSL"),
     }
 
-    # Crisp single-column aspect ratio with legends cleanly above/lower-right (zero point overlap)
-    fig, ax = plt.subplots(figsize=(5.0, 3.65))
+    fig, ax = plt.subplots(figsize=(5.2, 3.7))
     all_x, all_y = [], []
 
     for ds, encs in main_data.items():
@@ -106,16 +110,14 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
 
     ax.text(
         0.04, 0.94,
-        f"Pearson r = {r_p:.3f}\nSpearman rho = {rho_s:.3f}\np = {p_p:.1e} (n = {len(all_x)})",
+        f"Pearson $r = {r_p:.3f}$\nSpearman $\\rho = {rho_s:.3f}$\n$p = {p_p:.1e}$ ($n = {len(all_x)}$)",
         transform=ax.transAxes,
         va="top",
         ha="left",
-        fontsize=8.5,
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="#CCCCCC", alpha=0.95),
+        fontsize=8.8,
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="white", edgecolor="#333333", linewidth=0.7, alpha=0.96),
     )
 
-    # Compact legends: Shape in upper-right empty space? No, lower-right is totally empty below diagonal!
-    # Put Dataset legend at lower right, and Shape legend horizontally above plot!
     ds_handles = [
         plt.Line2D([0], [0], marker="o", color="w", markerfacecolor=ds_colors[ds], markersize=6.5, label=ds_labels[ds])
         for ds in main_data
@@ -124,15 +126,16 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
         plt.Line2D([0], [0], marker=mk, color="w", markerfacecolor=PALETTE["slate"], markersize=6.5, label=lbl)
         for _, (mk, lbl) in struct_markers.items()
     ]
-    leg1 = ax.legend(handles=ds_handles, title="Dataset (Color)", loc="lower right", frameon=True, framealpha=0.95, fontsize=8, title_fontsize=8.5)
+    leg1 = ax.legend(handles=ds_handles, title="Dataset (Color)", loc="lower right", frameon=True, edgecolor="#333333", framealpha=0.96, fontsize=8.2, title_fontsize=8.5)
     ax.add_artist(leg1)
-    ax.legend(handles=mk_handles, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3, frameon=True, framealpha=0.95, fontsize=8)
+    ax.legend(handles=mk_handles, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3, frameon=False, fontsize=8.5)
 
     ax.set_xlabel("Unsupervised Mutual-10NN Alignment (Structure vs. Text)")
-    ax.set_ylabel("Cold-Start Link Mean Reciprocal Rank (Pure Q)")
-    ax.set_title("Platonic Alignment Predicts Cold-Start Link Accuracy", pad=26)
-    ax.set_xlim(0.01, max(all_x_np) + 0.04)
-    ax.set_ylim(-0.01, max(all_y_np) + 0.05)
+    ax.set_ylabel("Cold-Start Link MRR (Pure $Q$)")
+    ax.set_title("Platonic Alignment Predicts Cold-Start Link Accuracy", pad=24)
+    ax.set_xlim(0.0, 0.40)
+    ax.set_ylim(0.0, 0.55)
+    ax.set_yticks([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
 
     fig.tight_layout()
     fig.savefig(out_dir / "fig1_alignment_law.pdf", bbox_inches="tight")
@@ -146,22 +149,22 @@ def make_fig2_theory(out_dir: Path) -> None:
     r2b = th["thm2b"]
     r3 = th["thm3"]["sweep"]
 
-    fig, axes = plt.subplots(1, 3, figsize=(13.2, 2.9))
+    fig, axes = plt.subplots(1, 3, figsize=(13.2, 3.65), constrained_layout=True)
 
-    # Panel (a): Theorem 1 Davis-Kahan Bound across 285 random finite graphon worlds
+    # Panel (a): Theorem 1 Davis-Kahan Bound
     ax = axes[0]
     b_t1 = np.array(r12["t1_bound"])
     e_t1 = np.array(r12["t1_emp"])
-    ax.scatter(b_t1, e_t1, color=PALETTE["blue"], s=14, alpha=0.65, edgecolors="none", label="Random graphon world")
+    ax.scatter(b_t1, e_t1, color=PALETTE["blue"], s=16, alpha=0.68, edgecolors="none", label="Random graphon world")
     lo = min(b_t1.min(), e_t1.min()) * 0.8
     hi = max(b_t1.max(), e_t1.max()) * 1.2
-    ax.plot([lo, hi], [lo, hi], color=PALETTE["slate"], linestyle="--", linewidth=1.2, label="Equality (bound = error)")
+    ax.plot([lo, hi], [lo, hi], color=PALETTE["slate"], linestyle="--", linewidth=1.3, label="Equality (bound = error)")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("Theorem 1 Davis-Kahan Bound")
     ax.set_ylabel("Empirical Alignment Error (Procrustes)")
     ax.set_title(f"(a) Theorem 1: 0/{r12['n_valid_worlds']} Violations")
-    ax.legend(loc="lower right", frameon=True, framealpha=0.92)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=1, frameon=False, fontsize=8.5)
 
     # Panel (b): Theorem 2b Good-View vs Bad-View Nuisance Phase Transition
     ax = axes[1]
@@ -170,40 +173,45 @@ def make_fig2_theory(out_dir: Path) -> None:
     rho_good = np.full_like(betas, r2b["rho_good"])
     lam_k = r2b["lambda_k"]
 
-    ax.plot(betas, rho_good, color=PALETTE["green"], linewidth=2.0, linestyle="-", label="Good-View Structural JEPA")
-    ax.step(betas, rho_bad, where="pre", color=PALETTE["vermilion"], linewidth=2.0, linestyle="-", label="Bad-View Augmentation SSL")
-    ax.axvline(lam_k, color=PALETTE["slate"], linestyle=":", linewidth=1.4, label=f"Threshold beta = lambda_k ({lam_k:.2f})")
-    ax.set_xlabel("Augmentation Nuisance Retention (beta)")
-    ax.set_ylabel("World-Explained Embedding Fraction (rho)")
+    ax.plot(betas, rho_good, color=PALETTE["green"], linewidth=2.1, linestyle="-", label="Good-View Structural JEPA")
+    ax.step(betas, rho_bad, where="pre", color=PALETTE["vermilion"], linewidth=2.1, linestyle="-", label="Bad-View Augmentation SSL")
+    ax.axvline(lam_k, color=PALETTE["slate"], linestyle=":", linewidth=1.5, label=f"Threshold $\\beta = \\lambda_k = {lam_k:.3f}$")
+    ax.set_xlabel("Augmentation Nuisance Retention ($\\beta$)")
+    ax.set_ylabel("World-Explained Fraction ($\\rho$)")
     ax.set_title("(b) Theorem 2b: Nuisance Phase Transition")
     ax.set_ylim(0.15, 1.08)
-    ax.legend(loc="lower left", frameon=True, framealpha=0.92)
+    ax.set_yticks([0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=1, frameon=False, fontsize=8.5)
 
-    # Panel (c): Theorem 3 Homophily-to-Heterophily Sweep
+    # Panel (c): Theorem 3 Homophily-to-Heterophily Sweep (zero legend overlap!)
     ax = axes[2]
     hs = [row["homophily"] for row in r3]
-    ax.plot(hs, [row["auc_text_cosine"] for row in r3], color=PALETTE["slate"], linestyle=":", marker="x", linewidth=1.5, label="Text-Cosine")
-    ax.plot(hs, [row["auc_identity_jepa"] for row in r3], color=PALETTE["orange"], linestyle="--", marker="^", linewidth=1.6, label="Identity-Predictor JEPA")
-    ax.plot(hs, [row["auc_signed_spectral_jepa"] for row in r3], color=PALETTE["blue"], linestyle="-", marker="o", linewidth=1.8, label="Signed Spectral JEPA + P_S")
-    ax.plot(hs, [row["auc_neural_sigreg_predictor_jepa"] for row in r3], color=PALETTE["green"], linestyle="-", marker="s", linewidth=2.0, label="Neural Bilevel SIGReg + P*(Z)")
-    ax.axhline(0.5, color="#999999", linestyle=":", linewidth=0.9)
-    ax.set_xlabel("Graph Homophily Ratio (h)")
-    ax.set_ylabel("Cold-Start Link Prediction ROC-AUC")
+    ax.plot(hs, [row["auc_text_cosine"] for row in r3], color=PALETTE["slate"], linestyle=":", marker="x", linewidth=1.6, label="Text-Cosine")
+    ax.plot(hs, [row["auc_identity_jepa"] for row in r3], color=PALETTE["orange"], linestyle="--", marker="^", linewidth=1.7, label="Identity-Predictor JEPA")
+    ax.plot(hs, [row["auc_signed_spectral_jepa"] for row in r3], color=PALETTE["blue"], linestyle="-", marker="o", linewidth=1.9, label="Signed Spectral JEPA + $P_S$")
+    ax.plot(hs, [row["auc_neural_sigreg_predictor_jepa"] for row in r3], color=PALETTE["green"], linestyle="-", marker="s", linewidth=2.0, label="Bilevel SIGReg + $P^\\star(Z)$")
+    ax.axhline(0.5, color="#888888", linestyle=":", linewidth=0.9)
+    ax.set_xlabel("Graph Homophily Ratio ($h$)")
+    ax.set_ylabel("Cold-Start Link ROC-AUC")
     ax.set_title("(c) Theorem 3: Learned Predictor on Heterophily")
     ax.set_ylim(0.35, 0.86)
-    ax.legend(loc="lower right", frameon=True, framealpha=0.92)
+    ax.set_yticks([0.4, 0.5, 0.6, 0.7, 0.8])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2, frameon=False, fontsize=8.2)
 
-    fig.tight_layout()
     fig.savefig(out_dir / "fig2_theory_verification.pdf", bbox_inches="tight")
     fig.savefig(out_dir / "fig2_theory_verification.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
-def make_fig3_anchor_scaling(out_dir: Path) -> None:
-    p2 = json.loads(Path("outputs/pillar2_hard_regimes.json").read_text())["exp_2b_zero_pair_anchors"]
-    main_data, _ = load_main_data()
+def make_fig3_anchor_scaling(out_dir: Path, p2_path: Path | None = None) -> None:
+    p2_file = p2_path or Path("outputs/pillar2_hard_regimes.json")
+    raw = json.loads(p2_file.read_text())
+    p2 = raw["exp_2b_zero_pair_anchors"] if "exp_2b_zero_pair_anchors" in raw else raw
 
-    fig, axes = plt.subplots(1, 2, figsize=(10.4, 2.85))
+    # Verified WikiCS Text-Cosine MRR (3 seeds, C-ede5ecba521a)
+    tc_mrr_map = {"llmicl_primary": 0.319, "sbert": 0.233}
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 3.65), constrained_layout=True)
     xs_keys = [
         ("Zero-Pair GW (m=0)", "0\n(GW)"),
         ("Anchors m=16", "16"),
@@ -216,7 +224,7 @@ def make_fig3_anchor_scaling(out_dir: Path) -> None:
     x_pos = np.arange(len(xs_keys))
     x_ticks = [lbl for _, lbl in xs_keys]
 
-    # Panel (a): WikiCS Mean Reciprocal Rank
+    # Panel (a): WikiCS Mean Reciprocal Rank (legend cleanly outside below!)
     ax = axes[0]
     for key, label, color, marker in [
         ("wikics:llmicl_primary", "WikiCS (LLM2Vec)", PALETTE["blue"], "o"),
@@ -225,94 +233,57 @@ def make_fig3_anchor_scaling(out_dir: Path) -> None:
         d = p2[key]
         means = [d[k]["mrr"]["mean"] for k, _ in xs_keys]
         stds = [d[k]["mrr"]["std"] for k, _ in xs_keys]
-        ax.errorbar(x_pos, means, yerr=stds, color=color, marker=marker, linewidth=1.8, capsize=3, label=label)
+        ax.errorbar(x_pos, means, yerr=stds, color=color, marker=marker, linewidth=1.9, capsize=3, label=label)
         enc = key.split(":")[1]
-        tc_mrr = main_data["wikics"][enc]["Text-Cosine"]["new_old"]["mrr"]["mean"]
-        ax.axhline(tc_mrr, color=color, linestyle="--", linewidth=1.2, alpha=0.75, label=f"Text-Cosine ({label.split('(')[1]}")
+        ax.axhline(tc_mrr_map[enc], color=color, linestyle="--", linewidth=1.2, alpha=0.8, label=f"Text-Cosine ({label.split('(')[1]}")
 
     ax.set_xticks(x_pos)
     ax.set_xticklabels(x_ticks)
-    ax.set_xlabel("Number of Paired Anchor Nodes (m)")
-    ax.set_ylabel("Cold-Start New-to-Existing Mean Reciprocal Rank")
+    ax.set_xlabel("Number of Paired Anchor Nodes ($m$)")
+    ax.set_ylabel("Cold-Start New-to-Existing MRR")
     ax.set_title("(a) WikiCS: 256 Anchors (3.1%) Beat Full-Text Cosine")
-    ax.legend(loc="upper left", frameon=True, framealpha=0.92, fontsize=8)
+    ax.set_ylim(0.0, 0.55)
+    ax.set_yticks([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False, fontsize=8.4)
 
-    # Panel (b): ROC-AUC transition from m=0 to m=All (Cora + WikiCS)
+    # Panel (b): ROC-AUC transition from m=0 to m=All
     ax = axes[1]
     for key, label, color, marker in [
         ("wikics:llmicl_primary", "WikiCS (LLM2Vec)", PALETTE["blue"], "o"),
-        ("cora:llmgpt_text-embedding-3-large", "Cora (OpenAI text-emb-3)", PALETTE["vermilion"], "^"),
+        ("cora:llmgpt_text-embedding-3-large", "Cora (OpenAI emb-3)", PALETTE["vermilion"], "^"),
         ("cora:sbert", "Cora (SBERT)", PALETTE["orange"], "s"),
     ]:
         d = p2[key]
         means = [d[k]["auc"]["mean"] for k, _ in xs_keys]
         stds = [d[k]["auc"]["std"] for k, _ in xs_keys]
-        ax.errorbar(x_pos, means, yerr=stds, color=color, marker=marker, linewidth=1.8, capsize=3, label=label)
+        ax.errorbar(x_pos, means, yerr=stds, color=color, marker=marker, linewidth=1.9, capsize=3, label=label)
 
     ax.axhline(0.50, color=PALETTE["slate"], linestyle=":", linewidth=1.2, label="Random Rotation (Chance = 0.50)")
     ax.set_xticks(x_pos)
     ax.set_xticklabels(x_ticks)
-    ax.set_xlabel("Number of Paired Anchor Nodes (m)")
+    ax.set_xlabel("Number of Paired Anchor Nodes ($m$)")
     ax.set_ylabel("Cold-Start New-to-Existing ROC-AUC")
-    ax.set_title("(b) Symmetry Breaking: 16 Anchors Lock In Rotation Q")
+    ax.set_title("(b) Symmetry Breaking: 16 Anchors Lock In Rotation $Q$")
     ax.set_ylim(0.42, 0.98)
-    ax.legend(loc="lower right", frameon=True, framealpha=0.92, fontsize=8)
+    ax.set_yticks([0.5, 0.6, 0.7, 0.8, 0.9])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False, fontsize=8.4)
 
-    fig.tight_layout()
     fig.savefig(out_dir / "fig3_anchor_scaling.pdf", bbox_inches="tight")
     fig.savefig(out_dir / "fig3_anchor_scaling.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
-def make_fig4_main_bars(out_dir: Path) -> None:
-    main_data, fused_key = load_main_data()
-    datasets = ["cora", "citeseer", "wikics", "pubmed", "bookhis"]
-    ds_titles = ["Cora\n(SBERT)", "CiteSeer\n(SBERT)", "WikiCS\n(LLM2Vec)", "PubMed\n(SBERT)", "BookHis\n(SBERT)"]
-    ds_encs = ["sbert", "sbert", "llmicl_primary", "sbert", "sbert"]
-
-    methods = [
-        ("BadView-SSL", "pure_no", "BadView-SSL (Pure)", PALETTE["slate"]),
-        ("Text-Cosine", "new_old", "Text-Cosine", PALETTE["orange"]),
-        ("Sup-MLP-Link", "new_old", "Sup-MLP-Link", PALETTE["sky"]),
-        ("SIGReg-JEPA", fused_key, "Platonic SIGReg-JEPA (Ours)", PALETTE["green"]),
-        ("Spectral-PPR", fused_key, "Platonic Spectral-PPR (Ours)", PALETTE["blue"]),
-    ]
-
-    fig, ax = plt.subplots(figsize=(5.2, 2.85))
-    x = np.arange(len(datasets))
-    width = 0.16
-
-    for i, (m_key, reg_key, label, color) in enumerate(methods):
-        means, stds = [], []
-        for ds, enc in zip(datasets, ds_encs):
-            entry = main_data[ds][enc][m_key][reg_key]["mrr"]
-            means.append(entry["mean"])
-            stds.append(entry["std"])
-        offset = (i - 2.0) * width
-        ax.bar(x + offset, means, width=width, yerr=stds, capsize=1.5, color=color, label=label, edgecolor="white", linewidth=0.4)
-
-    ax.set_xticks(x)
-    ax.set_xticklabels(["Cora", "CiteSeer", "WikiCS", "PubMed", "BookHis"], fontsize=8.5)
-    ax.set_xlabel("Text-Attributed Graph Benchmark (3 Seeds)", fontsize=9)
-    ax.set_ylabel("Cold-Start Link MRR", fontsize=9)
-    ax.set_title("Good-View Platonic Alignment vs. Baselines", fontsize=10, pad=26)
-    ax.set_ylim(0.0, 0.60)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.18), ncol=2, frameon=True, framealpha=0.95, fontsize=7.2)
-
-    fig.tight_layout()
-    fig.savefig(out_dir / "fig4_main_comparison.pdf", bbox_inches="tight")
-    fig.savefig(out_dir / "fig4_main_comparison.png", dpi=300, bbox_inches="tight")
-    plt.close(fig)
-
-
 def main() -> None:
-    out_dir = Path("outputs/figs")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    make_fig1_alignment_law(out_dir)
-    make_fig2_theory(out_dir)
-    make_fig3_anchor_scaling(out_dir)
-    make_fig4_main_bars(out_dir)
-    print(f"Generated 4 publication figures in {out_dir}")
+    for out_dir in [Path("outputs/figs"), Path("paper/figs")]:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        if Path("outputs/theory_verification.json").exists():
+            make_fig2_theory(out_dir)
+        if Path("outputs/pillar2_hard_regimes.json").exists() or Path("outputs/exp_2b_anchors.json").exists():
+            p2p = Path("outputs/pillar2_hard_regimes.json") if Path("outputs/pillar2_hard_regimes.json").exists() else Path("outputs/exp_2b_anchors.json")
+            make_fig3_anchor_scaling(out_dir, p2_path=p2p)
+        if Path("outputs/final_benchmarks.json").exists():
+            make_fig1_alignment_law(out_dir)
+    print("Regenerated available ZLab-compliant figures in outputs/figs and paper/figs", flush=True)
 
 
 if __name__ == "__main__":
