@@ -3,10 +3,10 @@ __pycache__/
 *.pyc
 data/
 outputs/
-paper/
 *.pt
 *.npz
 *.zip
 *.pdf
 .DS_Store
 .python-version
+!paper/figs/*.pdf

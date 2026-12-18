@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Zero-shot cross-graph Platonic hub transfer (3 seeds, $k=64$). Fitting one orthogonal projection $Q_{\mathrm{src}}$ purely on Source Graph A preserves 75.4\% to 98.7\% of in-domain Mean Reciprocal Rank on New-to-New cold-start links in disjoint Target Graph B.}
+\label{tab:cross_graph}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llrrr}
+\toprule
+Source to Target & Encoder & $Q_{\mathrm{tgt}}$ & $Q_{\mathrm{src}}$ & Retention \\
+\midrule
+Cora to CiteSeer & SBERT & 0.414 & 0.409 & 98.7\% \\
+CiteSeer to Cora & SBERT & 0.359 & 0.345 & 96.0\% \\
+WikiCS to Cora & SBERT & 0.359 & 0.298 & 83.0\% \\
+Cora to WikiCS & SBERT & 0.226 & 0.170 & 75.4\% \\
+Cora to CiteSeer & OpenAI emb-3 & 0.438 & 0.366 & 83.5\% \\
+WikiCS to Cora & OpenAI emb-3 & 0.364 & 0.338 & 92.8\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
