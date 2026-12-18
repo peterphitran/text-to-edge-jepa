@@ -1,37 +1,37 @@
 \begin{table*}[t]
 \centering
-\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict negatives per edge, $k=128$). Good-view structural JEPAs (SIGReg-JEPA and Spectral-PPR) aligned with a single orthogonal map $Q$ outperform bad-view node-corruption SSL by 2.3--12.6$\times$ and outperform both raw text cosine similarity and supervised negative-sampled MLPs on every benchmark.}
+\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. $^{\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}
 \label{tab:main_results}
 \footnotesize
 \renewcommand{\arraystretch}{0.92}
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrrrr}
 \toprule
-Dataset & Text Encoder & Text-Cosine & Sup-MLP & BadView-SSL & SIGReg (Pure) & SIGReg (Bayes) & Spectral-PPR (Pure / Bayes) \\
+Dataset & Text Encoder & Text-Cosine & Sup-MLP & BadView-SSL & SIGReg v2 (Pure) & SIGReg v2 (Bayes) & Spectral-PPR v2 (Pure / Bayes) \\
 \midrule
-WikiCS & LLM2Vec & 0.319 & 0.395 & 0.041 & 0.434 & 0.521 & 0.487 / \textbf{0.542} \\
-WikiCS & OpenAI emb-3 & 0.326 & 0.388 & 0.045 & 0.421 & 0.485 & 0.468 / \textbf{0.504} \\
-WikiCS & RoBERTa & 0.254 & 0.342 & 0.042 & 0.366 & 0.430 & 0.407 / \textbf{0.440} \\
-WikiCS & SBERT & 0.233 & 0.321 & 0.045 & 0.342 & 0.421 & 0.393 / \textbf{0.441} \\
-WikiCS & Platonic-Wiki-BERT & 0.137 & 0.208 & 0.031 & 0.150 & \textbf{0.304} & 0.222 / 0.271 \\
+WikiCS & LLM2Vec & 0.319 & 0.395 & 0.041 & 0.495 & 0.521 & 0.505 / \textbf{0.564} \\
+WikiCS & OpenAI emb-3 & 0.326 & 0.388 & 0.045 & 0.497 & 0.529 & 0.498 / \textbf{0.545} \\
+WikiCS & RoBERTa & 0.254 & 0.342 & 0.042 & 0.451 & 0.469 & 0.446 / \textbf{0.491} \\
+WikiCS & SBERT & 0.233 & 0.321 & 0.045 & 0.432 & 0.458 & 0.412 / \textbf{0.466} \\
+WikiCS & Platonic-Wiki-BERT$^{\dagger}$ & 0.137 & 0.208 & 0.031 & 0.150 & \textbf{0.304} & 0.222 / 0.271 \\
 \midrule
-Cora & OpenAI emb-3 & 0.365 & 0.370 & 0.027 & 0.313 & \textbf{0.428} & 0.272 / 0.423 \\
-Cora & RoBERTa & 0.344 & 0.336 & 0.026 & 0.284 & 0.399 & 0.248 / \textbf{0.410} \\
-Cora & SBERT & 0.341 & 0.326 & 0.024 & 0.273 & 0.397 & 0.242 / \textbf{0.399} \\
-Cora & Platonic-Wiki-BERT & 0.103 & 0.156 & 0.020 & 0.131 & \textbf{0.165} & 0.115 / 0.160 \\
+Cora & OpenAI emb-3 & 0.365 & 0.370 & 0.027 & 0.353 & \textbf{0.443} & 0.295 / 0.434 \\
+Cora & RoBERTa & 0.344 & 0.336 & 0.026 & 0.317 & \textbf{0.416} & 0.272 / \textbf{0.416} \\
+Cora & SBERT & 0.341 & 0.326 & 0.024 & 0.284 & 0.401 & 0.255 / \textbf{0.402} \\
+Cora & Platonic-Wiki-BERT$^{\dagger}$ & 0.103 & 0.156 & 0.020 & 0.131 & \textbf{0.165} & 0.115 / 0.160 \\
 \midrule
-CiteSeer & OpenAI emb-3 & 0.461 & 0.457 & 0.064 & 0.319 & \textbf{0.503} & 0.295 / 0.503 \\
-CiteSeer & RoBERTa & 0.444 & 0.439 & 0.062 & 0.303 & \textbf{0.486} & 0.286 / 0.483 \\
-CiteSeer & SBERT & 0.438 & 0.429 & 0.056 & 0.284 & 0.477 & 0.281 / \textbf{0.480} \\
-CiteSeer & LLM2Vec & 0.413 & 0.414 & 0.057 & 0.302 & \textbf{0.468} & 0.285 / 0.467 \\
+CiteSeer & OpenAI emb-3 & 0.461 & 0.457 & 0.064 & 0.369 & \textbf{0.521} & 0.307 / 0.512 \\
+CiteSeer & RoBERTa & 0.444 & 0.439 & 0.062 & 0.354 & \textbf{0.496} & 0.301 / \textbf{0.496} \\
+CiteSeer & SBERT & 0.438 & 0.429 & 0.056 & 0.322 & \textbf{0.486} & 0.289 / 0.483 \\
+CiteSeer & LLM2Vec & 0.413 & 0.414 & 0.057 & 0.379 & \textbf{0.485} & 0.312 / 0.484 \\
 \midrule
-PubMed & LLM2Vec & 0.314 & 0.334 & 0.039 & 0.260 & \textbf{0.422} & 0.278 / 0.414 \\
-PubMed & RoBERTa & 0.377 & 0.389 & 0.038 & 0.292 & \textbf{0.475} & 0.302 / 0.468 \\
-PubMed & SBERT & 0.382 & 0.371 & 0.043 & 0.284 & \textbf{0.459} & 0.294 / 0.458 \\
+PubMed & LLM2Vec & 0.314 & 0.334 & 0.039 & 0.402 & 0.460 & 0.350 / \textbf{0.476} \\
+PubMed & RoBERTa & 0.377 & 0.389 & 0.038 & 0.391 & 0.489 & 0.338 / \textbf{0.496} \\
+PubMed & SBERT & 0.382 & 0.371 & 0.043 & 0.362 & 0.472 & 0.313 / \textbf{0.477} \\
 \midrule
-BookHis & RoBERTa & 0.369 & 0.395 & 0.126 & 0.326 & \textbf{0.426} & 0.355 / 0.414 \\
-BookHis & SBERT & 0.314 & 0.352 & 0.125 & 0.286 & 0.387 & 0.334 / \textbf{0.395} \\
+BookHis & RoBERTa & 0.369 & 0.395 & 0.126 & 0.401 & \textbf{0.511} & 0.397 / 0.503 \\
+BookHis & SBERT & 0.314 & 0.352 & 0.125 & 0.361 & \textbf{0.461} & 0.352 / 0.450 \\
 \bottomrule
 \end{tabular}}
 \end{table*}

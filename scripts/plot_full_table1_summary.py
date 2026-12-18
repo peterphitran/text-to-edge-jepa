@@ -134,6 +134,10 @@ def make_figure(rows: list[dict], fig_dir: Path) -> None:
     qualia.style(fig)
     qualia.save_figure(fig, fig_dir / "pgj_v2_full_summary.svg")
     fig.savefig(fig_dir / "pgj_v2_full_summary.png", dpi=180, bbox_inches="tight")
+    paper_figs = Path("paper/figs")
+    if paper_figs.exists():
+        fig.savefig(paper_figs / "fig4_main_comparison.pdf", bbox_inches="tight")
+        fig.savefig(paper_figs / "fig4_main_comparison.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 

@@ -1,6 +1,6 @@
 \begin{table}[t]
 \centering
-\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds on WebKB; 3 seeds on Amazon-ratings, $k=256$). The Theorem~\ref{thm:heterophily} signed link operator $P_S$ improves over both text cosine and identity-predictor JEPA.}
+\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree fusion lifts WebKB MRR by 39\% to 69\% over v1, recovers Cornell ROC-AUC (0.615 to 0.819--0.835), and matches manual FastText whitening ROC-AUC on Amazon-ratings without dataset-specific tuning.}
 \label{tab:heterophilic}
 \footnotesize
 \renewcommand{\arraystretch}{0.92}
@@ -11,24 +11,24 @@
 Dataset (Hom.) & Method & MRR & ROC-AUC \\
 \midrule
 Wisconsin (0.20) & Text-Cosine & 0.121 $\pm$ 0.023 & 0.604 $\pm$ 0.090 \\
- & Identity-JEPA & 0.207 $\pm$ 0.050 & 0.734 $\pm$ 0.095 \\
- & Signed + $P_S$ & \textbf{0.218} $\pm$ 0.084 & \textbf{0.755} $\pm$ 0.060 \\
- & Bilevel + $P^\star$ & 0.192 $\pm$ 0.059 & 0.676 $\pm$ 0.128 \\
+ & Signed + $P_S$ v1 (Pure) & 0.217 $\pm$ 0.085 & \textbf{0.758} $\pm$ 0.059 \\
+ & Signed + $P_S$ v2 (Bayes) & \textbf{0.304} $\pm$ 0.110 & 0.739 $\pm$ 0.098 \\
+ & Bilevel + $P^\star$ v2 (Bayes) & 0.287 $\pm$ 0.087 & 0.754 $\pm$ 0.065 \\
 \midrule
 Cornell (0.13) & Text-Cosine & 0.129 $\pm$ 0.034 & \textbf{0.871} $\pm$ 0.185 \\
- & Identity-JEPA & 0.162 $\pm$ 0.056 & 0.662 $\pm$ 0.108 \\
- & Signed + $P_S$ & \textbf{0.170} $\pm$ 0.041 & 0.651 $\pm$ 0.084 \\
- & Bilevel + $P^\star$ & 0.163 $\pm$ 0.051 & 0.637 $\pm$ 0.138 \\
+ & Signed + $P_S$ v1 (Pure) & 0.167 $\pm$ 0.041 & 0.615 $\pm$ 0.117 \\
+ & Signed + $P_S$ v2 (Bayes) & \textbf{0.232} $\pm$ 0.083 & 0.819 $\pm$ 0.158 \\
+ & Bilevel + $P^\star$ v2 (Bayes) & 0.212 $\pm$ 0.056 & 0.835 $\pm$ 0.104 \\
 \midrule
 Texas (0.11) & Text-Cosine & 0.104 $\pm$ 0.011 & 0.605 $\pm$ 0.102 \\
- & Identity-JEPA & 0.177 $\pm$ 0.023 & \textbf{0.665} $\pm$ 0.144 \\
- & Signed + $P_S$ & \textbf{0.197} $\pm$ 0.066 & 0.651 $\pm$ 0.124 \\
- & Bilevel + $P^\star$ & 0.189 $\pm$ 0.051 & 0.631 $\pm$ 0.090 \\
+ & Signed + $P_S$ v1 (Pure) & 0.191 $\pm$ 0.063 & 0.681 $\pm$ 0.060 \\
+ & Signed + $P_S$ v2 (Bayes) & \textbf{0.322} $\pm$ 0.088 & \textbf{0.718} $\pm$ 0.101 \\
+ & Bilevel + $P^\star$ v2 (Bayes) & 0.240 $\pm$ 0.081 & 0.688 $\pm$ 0.092 \\
 \midrule
-Amazon (0.38) & Text-Cosine & 0.161 $\pm$ 0.007 & 0.651 $\pm$ 0.004 \\
- & Text-Whitened & 0.267 $\pm$ 0.006 & 0.764 $\pm$ 0.004 \\
- & PPR (Pure) & 0.260 $\pm$ 0.006 & \textbf{0.811} $\pm$ 0.002 \\
- & PPR (Bayes) & \textbf{0.293} $\pm$ 0.010 & 0.809 $\pm$ 0.002 \\
+Amazon (0.38) & Text-Cosine & 0.158 $\pm$ 0.004 & 0.650 $\pm$ 0.005 \\
+ & PPR v1 Manual (Bayes) & \textbf{0.293} $\pm$ 0.004 & 0.814 $\pm$ 0.008 \\
+ & PPR v2 Auto (Pure) & 0.241 $\pm$ 0.002 & \textbf{0.815} $\pm$ 0.006 \\
+ & PPR v2 Auto (Bayes) & 0.275 $\pm$ 0.002 & 0.813 $\pm$ 0.005 \\
 \bottomrule
 \end{tabular}}
 \end{table}
