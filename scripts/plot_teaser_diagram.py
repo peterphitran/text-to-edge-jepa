@@ -1,121 +1,204 @@
-"""Generate ZLab-compliant Page 1-2 conceptual teaser diagram (vector PDF + PNG + SVG) for PGJ v2."""
+"""Generate a minimalist ZLab/DyT/MoCo-style conceptual teaser figure (vector PDF + PNG + SVG) for PGJ v2."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
 import qualia
+
+# Exact ZLab Figure Guide colors (DyT / Figure Guide recommended palette)
+INDIGO = "#483e8c"
+BLUE = "#1b76d2"
+CORAL = "#dc8969"
+BLACK = "#111111"
+MUTED = "#444444"
 
 plt.rcParams.update({
     "font.family": "sans-serif",
     "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "mathtext.fontset": "dejavusans",
-    "text.color": "#111111",
-    "figure.dpi": 180,
+    "mathtext.fontset": "stixsans",
+    "text.color": BLACK,
+    "figure.dpi": 200,
 })
 
 
-def _box(
+def _pill(
     ax: plt.Axes,
-    x: float,
-    y: float,
+    cx: float,
+    cy: float,
     w: float,
     h: float,
-    text: str,
-    facecolor: str = "#FFFFFF",
-    edgecolor: str = "#111111",
-    textcolor: str = "#111111",
-    fontsize: float = 9.0,
-    lw: float = 1.0,
-    ls: str = "-",
+    label: str,
+    facecolor: str,
+    textcolor: str = "#FFFFFF",
+    fontsize: float = 10.5,
 ) -> None:
-    rect = Rectangle(
-        (x, y), w, h,
-        facecolor=facecolor, edgecolor=edgecolor,
-        linewidth=lw, linestyle=ls, zorder=2,
+    """Tight DyT-style rounded box with thin pure-black border."""
+    box = FancyBboxPatch(
+        (cx - w / 2, cy - h / 2),
+        w, h,
+        boxstyle="round,pad=0.02,rounding_size=0.08",
+        facecolor=facecolor,
+        edgecolor=BLACK,
+        linewidth=1.05,
+        zorder=4,
     )
-    ax.add_patch(rect)
+    ax.add_patch(box)
     ax.text(
-        x + w / 2, y + h / 2, text,
+        cx, cy, label,
         ha="center", va="center",
         fontsize=fontsize, color=textcolor,
-        linespacing=1.22, zorder=3,
+        linespacing=1.1, zorder=5,
     )
 
 
-def _arrow(ax: plt.Axes, x0: float, y0: float, x1: float, y1: float, color: str = "#111111", lw: float = 1.15) -> None:
+def _arrow(
+    ax: plt.Axes,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    color: str = BLACK,
+    lw: float = 1.25,
+    rad: float = 0.0,
+) -> None:
     arr = FancyArrowPatch(
         (x0, y0), (x1, y1),
-        arrowstyle="-|>,head_length=5.5,head_width=3.2",
-        color=color, linewidth=lw,
-        shrinkA=1.5, shrinkB=1.5,
-        mutation_scale=1.0, zorder=4,
+        connectionstyle=f"arc3,rad={rad}",
+        arrowstyle="-|>,head_length=5.5,head_width=3.0",
+        color=color,
+        linewidth=lw,
+        shrinkA=2.0,
+        shrinkB=2.0,
+        zorder=3,
     )
     ax.add_patch(arr)
 
 
+def _draw_mini_graph(
+    ax: plt.Axes,
+    ox: float,
+    oy: float,
+    scale: float = 1.0,
+    highlight: dict[int, str] | None = None,
+    dropped_edges: set[tuple[int, int]] | None = None,
+    node_labels: dict[int, str] | None = None,
+) -> None:
+    """Draw a clean 5-node miniature graph."""
+    coords = {
+        0: (ox - 0.36 * scale, oy + 0.06 * scale),
+        1: (ox - 0.04 * scale, oy + 0.24 * scale),
+        2: (ox + 0.34 * scale, oy + 0.10 * scale),
+        3: (ox - 0.18 * scale, oy - 0.22 * scale),
+        4: (ox + 0.20 * scale, oy - 0.22 * scale),
+    }
+    edges = [(0, 1), (1, 2), (0, 3), (1, 3), (2, 4), (3, 4)]
+    dropped = dropped_edges or set()
+    hl = highlight or {}
+    lbls = node_labels or {}
+
+    for i, j in edges:
+        x0, y0 = coords[i]
+        x1, y1 = coords[j]
+        if (i, j) in dropped or (j, i) in dropped:
+            ax.plot([x0, x1], [y0, y1], color="#B0B0B0", linestyle=":", linewidth=1.0, zorder=2)
+        else:
+            ax.plot([x0, x1], [y0, y1], color=BLACK, linestyle="-", linewidth=1.15, zorder=2)
+
+    r = 0.098 * scale
+    for idx, (nx, ny) in coords.items():
+        fc = hl.get(idx, "#FFFFFF")
+        tc = "#FFFFFF" if idx in hl else BLACK
+        ax.add_patch(Circle((nx, ny), r, facecolor=fc, edgecolor=BLACK, linewidth=1.0, zorder=4))
+        if idx in lbls:
+            ax.text(nx, ny, lbls[idx], ha="center", va="center", fontsize=8.8, color=tc, zorder=5)
+
+
 def make_teaser(out_paths: list[Path]) -> None:
-    # Full ICML textwidth (~6.75in); draw at 11.4 x 3.85 so fonts render cleanly near 8.5-9.5pt
-    fig, ax = plt.subplots(figsize=(11.4, 3.85))
-    ax.set_xlim(0.0, 11.4)
-    ax.set_ylim(0.0, 3.85)
+    fig, ax = plt.subplots(figsize=(10.2, 3.60))
+    ax.set_xlim(0.0, 10.2)
+    ax.set_ylim(0.0, 3.60)
     ax.axis("off")
 
     # =========================================================================
-    # LEFT PANEL (a): Prior Bad-View SSL & Message Passing (x in [0.1, 3.55])
+    # LEFT: (a) Bad-View Graph SSL (x in [0.2, 3.85])
     # =========================================================================
-    ax.add_patch(Rectangle((0.08, 0.12), 3.42, 3.58, facecolor="#FDF6F4", edgecolor="#111111", linewidth=0.95, zorder=1))
-    ax.text(1.79, 3.51, "(a) Prior Bad-View SSL & GNNs", ha="center", va="center", fontsize=10.2, color="#111111", zorder=3)
+    ax.text(2.00, 3.42, "(a) Bad-View Graph SSL", ha="center", va="center", fontsize=11.8, color=BLACK)
 
-    # Top: single node u -> two corruptions
-    _box(ax, 1.04, 2.78, 1.50, 0.50, "Observed node $u$\n(edges + text)", facecolor="#FFFFFF", edgecolor="#111111", fontsize=8.6)
-    _box(ax, 0.24, 1.88, 1.38, 0.50, "Corruption $\\tilde{G}_1(u)$\n(edge/feat drop)", facecolor="#FAE4DC", edgecolor="#111111", fontsize=8.3)
-    _box(ax, 1.96, 1.88, 1.38, 0.50, "Corruption $\\tilde{G}_2(u)$\n(edge/feat drop)", facecolor="#FAE4DC", edgecolor="#111111", fontsize=8.3)
-    _arrow(ax, 1.45, 2.78, 0.93, 2.38)
-    _arrow(ax, 2.13, 2.78, 2.65, 2.38)
+    # Bottom: two corruptions of the SAME node u
+    _draw_mini_graph(ax, 1.10, 0.68, scale=0.95, highlight={1: CORAL}, dropped_edges={(0, 1), (2, 4)}, node_labels={1: "$u$"})
+    _draw_mini_graph(ax, 2.90, 0.68, scale=0.95, highlight={1: CORAL}, dropped_edges={(1, 2), (0, 3)}, node_labels={1: "$u$"})
+    ax.text(1.10, 0.20, "corrupted $\\tilde{G}_1(u)$", ha="center", va="center", fontsize=9.4, color=BLACK)
+    ax.text(2.90, 0.20, "corrupted $\\tilde{G}_2(u)$", ha="center", va="center", fontsize=9.4, color=BLACK)
 
-    # Middle: shared nuisance leak
-    _box(ax, 0.34, 1.04, 2.90, 0.48, "Same-node views retain local nuisance $\\nu_u$\n(floor $\\sqrt{2 k_{\\mathrm{nuis}}}$ when $\\beta_\\nu > \\lambda_k$)", facecolor="#F5CFC2", edgecolor="#111111", fontsize=8.2)
-    _arrow(ax, 0.93, 1.88, 1.35, 1.52)
-    _arrow(ax, 2.65, 1.88, 2.23, 1.52)
+    # Middle: tight DyT-style GNN encoder boxes
+    _pill(ax, 1.10, 1.56, 1.30, 0.38, "GNN encoder", facecolor=BLUE, fontsize=10.2)
+    _pill(ax, 2.90, 1.56, 1.30, 0.38, "GNN encoder", facecolor=BLUE, fontsize=10.2)
+    _arrow(ax, 1.10, 1.02, 1.10, 1.34)
+    _arrow(ax, 2.90, 1.02, 2.90, 1.34)
 
-    # Bottom: cold-start failure
-    _box(ax, 0.34, 0.26, 2.90, 0.48, "Zero-edge query $v$: GNN vanishes\n(WikiCS: GraphSAGE 0.110, BadView 0.045)", facecolor="#FFFFFF", edgecolor="#B84A27", textcolor="#8C2D12", fontsize=8.1, lw=1.1)
-    _arrow(ax, 1.79, 1.04, 1.79, 0.74, color="#8C2D12")
+    # Representations
+    ax.text(1.10, 2.24, "$h_1(u)$", ha="center", va="center", fontsize=11.5, color=BLACK)
+    ax.text(2.90, 2.24, "$h_2(u)$", ha="center", va="center", fontsize=11.5, color=BLACK)
+    _arrow(ax, 1.10, 1.78, 1.10, 2.08)
+    _arrow(ax, 2.90, 1.78, 2.90, 2.08)
+
+    # Top: same-node invariance (arrows cleanly meet below label; failure note cleanly above!)
+    ax.text(2.00, 2.74, "same-node invariance", ha="center", va="center", fontsize=10.4, color=BLACK)
+    ax.text(2.00, 3.04, "retains nuisance $\\nu_u$  |  vanishes at $d_v = 0$", ha="center", va="center", fontsize=8.8, color="#9A3B1E")
+    _arrow(ax, 1.32, 2.38, 1.66, 2.62)
+    _arrow(ax, 2.68, 2.38, 2.34, 2.62)
+
+    # Clean single vertical divider (Wanda Fig. 1 style)
+    ax.plot([4.15, 4.15], [0.16, 3.44], color="#CCCCCC", linewidth=0.95, zorder=1)
 
     # =========================================================================
-    # RIGHT PANEL (b): Platonic Graph Alignment (PGJ v2) (x in [3.75, 11.32])
+    # RIGHT: (b) Platonic Graph Alignment (PGJ v2) (x in [4.45, 10.05])
     # =========================================================================
-    ax.add_patch(Rectangle((3.74, 0.12), 7.58, 3.58, facecolor="#F5F8FC", edgecolor="#111111", linewidth=0.95, zorder=1))
-    ax.text(7.53, 3.51, "(b) Platonic Graph Alignment (PGJ v2): Decoupled Good Views + One Orthogonal Map $Q$", ha="center", va="center", fontsize=10.2, color="#111111", zorder=3)
+    ax.text(7.25, 3.42, "(b) Platonic Graph Alignment (PGJ v2)", ha="center", va="center", fontsize=11.8, color=BLACK)
 
-    # --- Modality 1 (Top Track): Topology-Only Good-View JEPA ---
-    _box(ax, 3.92, 2.40, 1.88, 0.84, "Topology Modality $S$\nDistinct PPR pairs $(u, v)$\n(zero text, zero negatives)", facecolor="#E8F1FB", edgecolor="#111111", fontsize=8.3)
-    _box(ax, 6.14, 2.40, 2.16, 0.84, "Stage 1: Structural JEPA\nUniform-node SIGReg / PPR\n+ signed $P_S$ (heterophily)", facecolor="#483E8C", edgecolor="#111111", textcolor="#FFFFFF", fontsize=8.3)
-    _arrow(ax, 5.80, 2.82, 6.14, 2.82)
+    # --- Track 1: Topology Modality (Good Views over distinct linked nodes) ---
+    _draw_mini_graph(ax, 5.45, 0.68, scale=0.98, highlight={0: INDIGO, 2: INDIGO}, node_labels={0: "$u$", 2: "$v$"})
+    ax.text(5.45, 0.20, "distinct PPR pairs $(u, v)$", ha="center", va="center", fontsize=9.4, color=BLACK)
 
-    # --- Modality 2 (Bottom Track): Frozen Text Encoder ---
-    _box(ax, 3.92, 1.18, 1.88, 0.84, "Text Modality $T$\nNode text $x_u$\n(zero observed edges)", facecolor="#E8F1FB", edgecolor="#111111", fontsize=8.3)
-    _box(ax, 6.14, 1.18, 2.16, 0.84, "Frozen Text Encoder $f_T$\nSBERT, RoBERTa, OpenAI-3,\nLLM2Vec, or BoW/FastText", facecolor="#1B76D2", edgecolor="#111111", textcolor="#FFFFFF", fontsize=8.3)
-    _arrow(ax, 5.80, 1.60, 6.14, 1.60)
+    _pill(ax, 5.45, 1.56, 1.50, 0.38, "Structural JEPA", facecolor=INDIGO, fontsize=10.2)
+    _arrow(ax, 5.45, 1.02, 5.45, 1.34)
 
-    # --- Stage 2: Closed-Form GCV-Ridge-Polar Stiefel Alignment ---
-    _box(ax, 8.66, 1.72, 2.46, 0.98, "Stage 2: GCV-Ridge-Polar $Q$\nClosed-form anchor $\\lambda^\\star$ (GCV)\nPolar SVD: $Q Q^\\top = I_k$\n(zero manual whitening flags)", facecolor="#FFFFFF", edgecolor="#111111", fontsize=8.2, lw=1.15)
-    _arrow(ax, 8.30, 2.74, 8.66, 2.38)
-    _arrow(ax, 8.30, 1.68, 8.66, 2.04)
+    ax.text(5.45, 2.30, "$s_u$", ha="center", va="center", fontsize=12.5, color=BLACK)
+    _arrow(ax, 5.45, 1.78, 5.45, 2.13)
 
-    # --- Stage 3: Zero-Edge Cold-Start Inference Strip (Bottom) ---
-    _box(ax, 3.92, 0.26, 4.38, 0.64, "Stage 3: Zero-Edge Cold-Start Inference ($v \\in V_{\\mathrm{test}}$)\nProject $\\hat{s}_v = \\mathrm{norm}(Q(f_T(x_v)-\\mu_T))$; score $\\langle P_S s_u, \\hat{s}_v \\rangle$ + degree Bayes fusion", facecolor="#E5F5EE", edgecolor="#111111", fontsize=8.2)
-    _box(ax, 8.66, 0.26, 2.46, 0.64, "64/64 v2 gains across 5 TAGs\nWikiCS 0.564 | BookHis 0.511\nWebKB +39% to +69% MRR", facecolor="#FFFFFF", edgecolor="#007A5A", textcolor="#00523C", fontsize=8.1, lw=1.15)
+    # --- Track 2: Frozen Text Modality (Unseen Zero-Edge Node v) ---
+    doc = FancyBboxPatch(
+        (8.50, 0.44), 1.10, 0.48,
+        boxstyle="round,pad=0.02,rounding_size=0.05",
+        facecolor="#FFFFFF", edgecolor=BLACK, linewidth=1.0, zorder=3,
+    )
+    ax.add_patch(doc)
+    for dy, wline in [(0.78, 0.80), (0.67, 0.86), (0.56, 0.62)]:
+        ax.plot([8.62, 8.62 + wline], [dy, dy], color=MUTED, linewidth=1.15, zorder=4)
+    ax.text(9.05, 0.20, "cold-start text $x_v$ ($d_v = 0$)", ha="center", va="center", fontsize=9.4, color=BLACK)
 
-    # Clean logical flow: Stage 2 (Q) -> Stage 3 (Inference) -> Verified Results
-    ax.plot([9.25, 9.25, 7.60], [1.72, 1.06, 1.06], color="#111111", linewidth=1.15, zorder=4)
-    _arrow(ax, 7.60, 1.06, 7.60, 0.90)
-    _arrow(ax, 8.30, 0.58, 8.66, 0.58, color="#00523C")
+    _pill(ax, 9.05, 1.56, 1.50, 0.38, "Frozen Text LM", facecolor=BLUE, fontsize=10.2)
+    _arrow(ax, 9.05, 0.96, 9.05, 1.34)
 
-    fig.tight_layout(pad=0.2)
+    ax.text(9.05, 2.30, "$t_v$", ha="center", va="center", fontsize=12.5, color=BLACK)
+    _arrow(ax, 9.05, 1.78, 9.05, 2.13)
+
+    # --- Center Bridge: One Closed-Form Orthogonal Projection Q ---
+    _pill(ax, 7.25, 2.30, 1.44, 0.38, "Orthogonal $Q$", facecolor=CORAL, fontsize=10.3)
+    ax.text(7.25, 1.94, "GCV-Ridge-Polar ($Q Q^\\top = I_k$)", ha="center", va="center", fontsize=8.5, color=MUTED)
+
+    # Clean short arrows: t_v -> Q -> score with P_S s_u
+    _arrow(ax, 8.84, 2.30, 8.01, 2.30)
+    _arrow(ax, 7.25, 2.52, 7.25, 2.82)
+    _arrow(ax, 5.66, 2.40, 6.26, 2.82)
+
+    # Top: cold-start link score
+    ax.text(7.25, 2.98, "$\\langle P_S s_u,\\, Q t_v \\rangle$  +  degree Bayes fusion", ha="center", va="center", fontsize=10.6, color=BLACK)
+
+    fig.tight_layout(pad=0.14)
     for p in out_paths:
         p.parent.mkdir(parents=True, exist_ok=True)
         if p.suffix == ".svg":
@@ -133,7 +216,7 @@ def main() -> None:
         Path("paper/figs/fig0_teaser.png"),
         Path("outputs/figures/fig0_teaser.svg"),
     ])
-    print("Generated conceptual teaser diagram in paper/figs/fig0_teaser.{pdf,png}", flush=True)
+    print("Generated polished ZLab-style teaser figure in paper/figs/fig0_teaser.{pdf,png}", flush=True)
 
 
 if __name__ == "__main__":
