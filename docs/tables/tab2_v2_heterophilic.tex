@@ -1,0 +1,41 @@
+\begin{table}[t]
+\centering
+\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds on WebKB with 100 negatives; 3 seeds on Amazon-ratings with 500 negatives, $k=256$). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree-adaptive fusion raises WebKB MRR by 39\% to 69\% over v1, recovers Cornell ROC-AUC (0.615 to 0.819--0.835), and matches manual FastText whitening ROC-AUC on Amazon-ratings without manual tuning.}
+\label{tab:heterophilic_v2}
+\footnotesize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llrr}
+\toprule
+Dataset (Hom.) & Method & MRR & ROC-AUC \\
+\midrule
+Wisconsin (0.20) & Text-Cosine & 0.121 $\pm$ 0.023 & 0.604 $\pm$ 0.090 \\
+ & Signed+$P_S$ v1 (Pure) & 0.217 $\pm$ 0.085 & 0.758 $\pm$ 0.059 \\
+ & Signed+$P_S$ v2 (Pure) & 0.264 $\pm$ 0.098 & \textbf{0.768} $\pm$ 0.079 \\
+ & Signed+$P_S$ v2 (Bayes) & \textbf{0.304} $\pm$ 0.110 & 0.739 $\pm$ 0.098 \\
+ & Bilevel+$P^\star$ v1 (Pure) & 0.196 $\pm$ 0.069 & 0.672 $\pm$ 0.118 \\
+ & Bilevel+$P^\star$ v2 (Bayes) & 0.287 $\pm$ 0.087 & 0.754 $\pm$ 0.065 \\
+\midrule
+Cornell (0.13) & Text-Cosine & 0.129 $\pm$ 0.034 & \textbf{0.871} $\pm$ 0.185 \\
+ & Signed+$P_S$ v1 (Pure) & 0.167 $\pm$ 0.041 & 0.615 $\pm$ 0.117 \\
+ & Signed+$P_S$ v2 (Pure) & 0.191 $\pm$ 0.053 & 0.619 $\pm$ 0.124 \\
+ & Signed+$P_S$ v2 (Bayes) & \textbf{0.232} $\pm$ 0.083 & 0.819 $\pm$ 0.158 \\
+ & Bilevel+$P^\star$ v1 (Pure) & 0.185 $\pm$ 0.059 & 0.656 $\pm$ 0.103 \\
+ & Bilevel+$P^\star$ v2 (Bayes) & 0.212 $\pm$ 0.056 & 0.835 $\pm$ 0.104 \\
+\midrule
+Texas (0.11) & Text-Cosine & 0.104 $\pm$ 0.011 & 0.605 $\pm$ 0.102 \\
+ & Signed+$P_S$ v1 (Pure) & 0.191 $\pm$ 0.063 & 0.681 $\pm$ 0.060 \\
+ & Signed+$P_S$ v2 (Pure) & 0.244 $\pm$ 0.080 & 0.679 $\pm$ 0.085 \\
+ & Signed+$P_S$ v2 (Bayes) & \textbf{0.322} $\pm$ 0.088 & \textbf{0.718} $\pm$ 0.101 \\
+ & Bilevel+$P^\star$ v1 (Pure) & 0.188 $\pm$ 0.051 & 0.653 $\pm$ 0.050 \\
+ & Bilevel+$P^\star$ v2 (Bayes) & 0.240 $\pm$ 0.081 & 0.688 $\pm$ 0.092 \\
+\midrule
+Amazon (0.38) & Text-Cosine & 0.158 $\pm$ 0.004 & 0.650 $\pm$ 0.005 \\
+ & PPR v1 Manual Whiten (Pure) & 0.259 $\pm$ 0.004 & \textbf{0.815} $\pm$ 0.005 \\
+ & PPR v1 Manual Whiten (Bayes) & \textbf{0.293} $\pm$ 0.004 & 0.814 $\pm$ 0.008 \\
+ & PPR v2 Auto GCV-RP (Pure) & 0.241 $\pm$ 0.002 & \textbf{0.815} $\pm$ 0.006 \\
+ & PPR v2 Auto GCV-RP (Bayes) & 0.275 $\pm$ 0.002 & 0.813 $\pm$ 0.005 \\
+\bottomrule
+\end{tabular}}
+\end{table}

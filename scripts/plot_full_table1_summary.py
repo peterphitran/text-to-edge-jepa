@@ -1,4 +1,4 @@
-"""Generate unified 5-TAG + WebKB summary figure for PGJ v2 directly from Qualia table C-ede5ecba521a."""
+"""Generate unified 5-TAG (all 16 configs) + WebKB summary figure directly from Qualia table C-ede5ecba521a."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _lookup(rows: list[dict], dataset: str, encoder: str, method: str) -> tuple[
 
 
 def make_figure(rows: list[dict], fig_dir: Path) -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(16.0, 4.9), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.4), constrained_layout=True)
 
     # ------------------------------------------------------------------
     # Panel (a): All 5 TAGs headline Bayes MRR (strongest encoder each)
@@ -32,8 +32,8 @@ def make_figure(rows: list[dict], fig_dir: Path) -> None:
     ax = axes[0]
     headline = [
         ("CORA", "llmgpt_text-embedding-3-large", "Cora\n(OpenAI-3)"),
-        ("CITESEER", "roberta", "CiteSeer\n(RoBERTa)"),
-        ("WIKICS", "roberta", "WikiCS\n(RoBERTa)"),
+        ("CITESEER", "llmgpt_text-embedding-3-large", "CiteSeer\n(OpenAI-3)"),
+        ("WIKICS", "llmicl_primary", "WikiCS\n(LLM2Vec)"),
         ("PUBMED", "roberta", "PubMed\n(RoBERTa)"),
         ("BOOKHIS", "roberta", "BookHis\n(RoBERTa)"),
     ]
@@ -53,48 +53,52 @@ def make_figure(rows: list[dict], fig_dir: Path) -> None:
     ax.set_xticks(x)
     ax.set_xticklabels([lbl for _, _, lbl in headline], fontsize=8.3)
     ax.set_ylabel("Cold-Start Link MRR (Bayes)")
-    ax.set_ylim(0.0, 0.58)
-    ax.set_title("(a) Five Text-Attributed Graphs (Bayes MRR)")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False, fontsize=8.3)
+    ax.set_ylim(0.0, 0.62)
+    ax.set_title("(a) Five Text-Attributed Graphs (Best Encoder)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False, fontsize=8.3)
     ax.grid(axis="y", alpha=0.3)
 
     # ------------------------------------------------------------------
-    # Panel (b): Pure Cold-Start MRR jump v1 -> v2 across all 12 configs
+    # Panel (b): Pure Cold-Start MRR jump v1 -> v2 across all 16 configs
     # ------------------------------------------------------------------
     ax = axes[1]
-    all_12 = [
-        ("CORA", "sbert", "Cora · SBERT"),
-        ("CORA", "roberta", "Cora · RoBERTa"),
-        ("CORA", "llmgpt_text-embedding-3-large", "Cora · OpenAI-3"),
-        ("CITESEER", "sbert", "CiteSeer · SBERT"),
-        ("CITESEER", "roberta", "CiteSeer · RoBERTa"),
-        ("WIKICS", "sbert", "WikiCS · SBERT"),
+    all_16 = [
+        ("WIKICS", "llmicl_primary", "WikiCS · LLM2Vec"),
+        ("WIKICS", "llmgpt_text-embedding-3-large", "WikiCS · OpenAI-3"),
         ("WIKICS", "roberta", "WikiCS · RoBERTa"),
-        ("PUBMED", "sbert", "PubMed · SBERT"),
-        ("PUBMED", "roberta", "PubMed · RoBERTa"),
+        ("WIKICS", "sbert", "WikiCS · SBERT"),
+        ("CORA", "llmgpt_text-embedding-3-large", "Cora · OpenAI-3"),
+        ("CORA", "roberta", "Cora · RoBERTa"),
+        ("CORA", "sbert", "Cora · SBERT"),
+        ("CITESEER", "llmgpt_text-embedding-3-large", "CiteSeer · OpenAI-3"),
+        ("CITESEER", "roberta", "CiteSeer · RoBERTa"),
+        ("CITESEER", "sbert", "CiteSeer · SBERT"),
+        ("CITESEER", "llmicl_primary", "CiteSeer · LLM2Vec"),
         ("PUBMED", "llmicl_primary", "PubMed · LLM2Vec"),
-        ("BOOKHIS", "sbert", "BookHis · SBERT"),
+        ("PUBMED", "roberta", "PubMed · RoBERTa"),
+        ("PUBMED", "sbert", "PubMed · SBERT"),
         ("BOOKHIS", "roberta", "BookHis · RoBERTa"),
+        ("BOOKHIS", "sbert", "BookHis · SBERT"),
     ]
-    y = np.arange(len(all_12))
-    v1_means = [_lookup(rows, ds, enc, "SIGReg-JEPA v1 [Pure]")[0] for ds, enc, _ in all_12]
-    v2_means = [_lookup(rows, ds, enc, "SIGReg-JEPA v2 (Unif+GCV-RP) [Pure]")[0] for ds, enc, _ in all_12]
+    y = np.arange(len(all_16))
+    v1_means = [_lookup(rows, ds, enc, "SIGReg-JEPA v1 [Pure]")[0] for ds, enc, _ in all_16]
+    v2_means = [_lookup(rows, ds, enc, "SIGReg-JEPA v2 (Unif+GCV-RP) [Pure]")[0] for ds, enc, _ in all_16]
 
     for yi, m1, m2 in zip(y, v1_means, v2_means):
-        ax.plot([m1, m2], [yi, yi], color=colors.theme_blue, linewidth=2.0, alpha=0.75, zorder=2)
-    ax.scatter(v1_means, y, color=colors.theme_orange, s=42, label="SIGReg v1 (Pure Q)", zorder=3)
-    ax.scatter(v2_means, y, color=colors.theme_blue, s=46, marker="D", label="SIGReg v2 (Unif+GCV-RP)", zorder=4)
+        ax.plot([m1, m2], [yi, yi], color=colors.theme_blue, linewidth=1.9, alpha=0.75, zorder=2)
+    ax.scatter(v1_means, y, color=colors.theme_orange, s=36, label="SIGReg v1 (Pure Q)", zorder=3)
+    ax.scatter(v2_means, y, color=colors.theme_blue, s=40, marker="D", label="SIGReg v2 (Unif+GCV-RP)", zorder=4)
 
     for yi, m1, m2 in zip(y, v1_means, v2_means):
-        ax.text(m2 + 0.008, yi, f"+{m2 - m1:.3f}", va="center", ha="left", fontsize=7.6, color=colors.theme_blue)
+        ax.text(m2 + 0.008, yi, f"+{m2 - m1:.3f}", va="center", ha="left", fontsize=7.2, color=colors.theme_blue)
 
     ax.set_yticks(y)
-    ax.set_yticklabels([lbl for _, _, lbl in all_12], fontsize=8.0)
+    ax.set_yticklabels([lbl for _, _, lbl in all_16], fontsize=7.6)
     ax.invert_yaxis()
     ax.set_xlabel("Pure Cold-Start Link MRR (Q only)")
-    ax.set_xlim(0.0, 0.54)
-    ax.set_title("(b) Pure Alignment Gain Across All 12 Configs")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False, fontsize=8.2)
+    ax.set_xlim(0.20, 0.59)
+    ax.set_title("(b) Pure Alignment Gain (All 16 Configs)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False, fontsize=8.2)
     ax.grid(axis="x", alpha=0.3)
 
     # ------------------------------------------------------------------
@@ -124,7 +128,7 @@ def make_figure(rows: list[dict], fig_dir: Path) -> None:
     ax.set_ylabel("Cold-Start Link MRR (5 Seeds)")
     ax.set_ylim(0.0, 0.45)
     ax.set_title("(c) Heterophilic WebKB Graphs")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2, frameon=False, fontsize=8.2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False, fontsize=8.2)
     ax.grid(axis="y", alpha=0.3)
 
     qualia.style(fig)
@@ -138,7 +142,7 @@ async def main() -> None:
     fig_dir = Path("outputs/figures")
     fig_dir.mkdir(parents=True, exist_ok=True)
     make_figure(rows, fig_dir)
-    print(f"Saved unified 5-TAG summary figure to {fig_dir / 'pgj_v2_full_summary.svg'}", flush=True)
+    print(f"Saved complete 16-config 5-TAG summary figure to {fig_dir / 'pgj_v2_full_summary.svg'}", flush=True)
 
 
 if __name__ == "__main__":

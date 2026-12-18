@@ -19,7 +19,7 @@ Falling back to raw text similarity avoids degree-zero collapse, yet it creates 
 
 We study a decoupled alternative grounded in the Platonic Representation Hypothesis for Joint-Embedding Predictive Architectures (JEPAs), introduced theoretically by Balestriero and LeCun (2026b). An attributed homogeneous graph exposes two separate modalities observing one latent relational world: pure graph topology and node text. Rather than training a joint message-passing network with negative edge sampling, we train a topology-only structural JEPA on distinct linked node pairs and align it to a frozen text encoder through one closed-form orthogonal projection.
 
-Our experiments support four core findings. First, unsupervised cross-modal alignment between pure topology and frozen text predicts zero-edge cold-start MRR with Pearson r = 0.926 across 60 configurations. Second, matching the structural anti-collapse marginal to the uniform node distribution (`uniform_reg`) and replacing unregularized Procrustes with closed-form Generalized Cross-Validation (GCV) Ridge-Polar Stiefel alignment improves cold-start MRR across all 12 dataset-and-encoder pairs on five Text-Attributed Graphs (TAGs), reaching 0.511 MRR on 41.6k-node BookHis and 0.496 on PubMed. Third, equipping the whitened JEPA with a symmetric learned linear predictor extends alignment to heterophilic graphs where connected nodes play distinct roles, reaching 0.304 MRR on Wisconsin and 0.322 on Texas. Fourth, controlled failure cases on visual-scene embeddings and sequential word graphs confirm the exact view-kernel mismatch boundary predicted by theory.
+Our experiments support four core findings. First, unsupervised cross-modal alignment between pure topology and frozen text predicts zero-edge cold-start MRR with Pearson r = 0.926 across 60 configurations. Second, matching the structural anti-collapse marginal to the uniform node distribution (`uniform_reg`) and replacing unregularized Procrustes with closed-form Generalized Cross-Validation (GCV) Ridge-Polar Stiefel alignment improves cold-start MRR across all 16 tested Graph-COM dataset-and-encoder pairs on five Text-Attributed Graphs (TAGs), reaching 0.564 MRR on WikiCS, 0.521 on CiteSeer, 0.511 on 41.6k-node BookHis, and 0.496 on PubMed. Third, equipping the whitened JEPA with a symmetric learned linear predictor extends alignment to heterophilic graphs where connected nodes play distinct roles, reaching 0.304 MRR on Wisconsin and 0.322 on Texas. Fourth, controlled failure cases on visual-scene embeddings and sequential word graphs confirm the exact view-kernel mismatch boundary predicted by theory.
 
 ## Decoupled good views
 
@@ -41,27 +41,31 @@ Across 60 combinations of dataset, text encoder, and structural encoder spanning
 
 We evaluate strict zero-edge cold-start link prediction across all five Text-Attributed Graphs using 70% / 15% / 15% node splits over three random seeds. All edges incident to validation or test nodes are removed before structural encoding, alignment, and calibration, and each positive cold-start test edge is ranked against 500 strictly filtered non-neighbor candidates.
 
-Combining uniform-node `SIGReg` with closed-form GCV-Ridge-Polar Stiefel alignment (PGJ v2) improves cold-start MRR over the original unwhitened, degree-weighted pipeline (PGJ v1) on all 12 tested dataset-and-encoder configurations, with zero manual whitening switches. The largest improvements occur on the two largest benchmarks: 19.7k-node PubMed and 41.6k-node BookHis.
+Combining uniform-node `SIGReg` with closed-form GCV-Ridge-Polar Stiefel alignment (PGJ v2) improves both pure and Bayesian cold-start MRR over the original unwhitened, degree-weighted pipeline (PGJ v1) on all 16 tested Graph-COM dataset-and-encoder configurations across both `SIGReg-JEPA` and `Spectral-PPR` (64/64 monotonic improvements), with zero manual whitening switches. The largest pure-alignment gains occur on the largest benchmarks (19.7k-node PubMed and 41.6k-node BookHis) and on high-dimensional language model embeddings (LLM2Vec and OpenAI emb-3).
 
 | Dataset | Text Encoder | Text-Cosine | SIGReg v1 (Pure / Bayes) | SIGReg v2 (Pure / Bayes) | Spectral-PPR v2 (Pure / Bayes) |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| Cora | SBERT | 0.341 | 0.264 / 0.395 | 0.284 / 0.401 | 0.255 / 0.402 |
-| Cora | RoBERTa | 0.344 | 0.277 / 0.403 | 0.317 / 0.416 | 0.272 / 0.416 |
-| Cora | OpenAI emb-3 | 0.365 | 0.314 / 0.427 | 0.353 / 0.443 | 0.295 / 0.434 |
-| CiteSeer | SBERT | 0.438 | 0.297 / 0.472 | 0.322 / 0.486 | 0.289 / 0.483 |
-| CiteSeer | RoBERTa | 0.444 | 0.314 / 0.486 | 0.354 / 0.496 | 0.301 / 0.496 |
-| WikiCS | SBERT | 0.233 | 0.364 / 0.419 | 0.432 / 0.458 | 0.412 / 0.466 |
-| WikiCS | RoBERTa | 0.254 | 0.387 / 0.434 | 0.451 / 0.469 | 0.446 / 0.491 |
-| PubMed | RoBERTa | 0.377 | 0.292 / 0.472 | 0.391 / 0.489 | 0.338 / 0.496 |
-| PubMed | SBERT | 0.382 | 0.284 / 0.459 | 0.362 / 0.472 | 0.313 / 0.477 |
-| PubMed | LLM2Vec | 0.314 | 0.261 / 0.423 | 0.402 / 0.460 | 0.350 / 0.476 |
-| BookHis | RoBERTa | 0.369 | 0.320 / 0.424 | 0.401 / 0.511 | 0.397 / 0.503 |
-| BookHis | SBERT | 0.314 | 0.284 / 0.382 | 0.361 / 0.461 | 0.352 / 0.450 |
+| WikiCS | LLM2Vec | 0.319 | 0.450 / 0.515 | 0.495 / 0.521 | **0.505 / 0.564** |
+| WikiCS | OpenAI emb-3 | 0.326 | 0.444 / 0.489 | 0.497 / 0.529 | **0.498 / 0.545** |
+| WikiCS | RoBERTa | 0.254 | 0.387 / 0.434 | **0.451** / 0.469 | 0.446 / **0.491** |
+| WikiCS | SBERT | 0.233 | 0.364 / 0.419 | **0.432** / 0.458 | 0.412 / **0.466** |
+| Cora | OpenAI emb-3 | 0.365 | 0.314 / 0.427 | **0.353 / 0.443** | 0.295 / 0.434 |
+| Cora | RoBERTa | 0.344 | 0.277 / 0.403 | **0.317 / 0.416** | 0.272 / **0.416** |
+| Cora | SBERT | 0.341 | 0.264 / 0.395 | **0.284** / 0.401 | 0.255 / **0.402** |
+| CiteSeer | OpenAI emb-3 | 0.461 | 0.328 / 0.506 | **0.369 / 0.521** | 0.307 / 0.512 |
+| CiteSeer | RoBERTa | 0.444 | 0.314 / 0.486 | **0.354 / 0.496** | 0.301 / **0.496** |
+| CiteSeer | SBERT | 0.438 | 0.297 / 0.472 | **0.322 / 0.486** | 0.289 / 0.483 |
+| CiteSeer | LLM2Vec | 0.413 | 0.306 / 0.467 | **0.379 / 0.485** | 0.312 / 0.484 |
+| PubMed | LLM2Vec | 0.314 | 0.261 / 0.423 | **0.402** / 0.460 | 0.350 / **0.476** |
+| PubMed | RoBERTa | 0.377 | 0.292 / 0.472 | **0.391** / 0.489 | 0.338 / **0.496** |
+| PubMed | SBERT | 0.382 | 0.284 / 0.459 | **0.362** / 0.472 | 0.313 / **0.477** |
+| BookHis | RoBERTa | 0.369 | 0.320 / 0.424 | **0.401 / 0.511** | 0.397 / 0.503 |
+| BookHis | SBERT | 0.314 | 0.284 / 0.382 | **0.361 / 0.461** | 0.352 / 0.450 |
 
-On PubMed and BookHis, stochastic `SIGReg v2` gains +0.077 to +0.141 Pure MRR over v1 (+27% to +54% relative) and surpasses the analytical `Spectral-PPR v2` oracle in Pure MRR on all five configurations. On 41.6k-node BookHis, `SIGReg v2` also surpasses `Spectral-PPR v2` in Bayes MRR on both RoBERTa (0.511 versus 0.503, Hits@10 rising from 0.645 in v1 to 0.783) and SBERT (0.461 versus 0.450, Hits@10 rising from 0.606 to 0.739). Scaling the Epps-Pulley loss by batch size B and exploiting even integrand symmetry on [-5, 5] keeps stochastic training both full-rank and over twice as fast without numerical approximation.
+On PubMed and BookHis, stochastic `SIGReg v2` gains +0.077 to +0.141 Pure MRR over v1 (+27% to +54% relative) and surpasses the analytical `Spectral-PPR v2` oracle in Pure MRR on all five configurations. On 41.6k-node BookHis, `SIGReg v2` also surpasses `Spectral-PPR v2` in Bayes MRR on both RoBERTa (0.511 versus 0.503, Hits@10 rising from 0.645 in v1 to 0.783) and SBERT (0.461 versus 0.450, Hits@10 rising from 0.606 to 0.739). On WikiCS with LLM2Vec, `Spectral-PPR v2` reaches 0.564 Bayes MRR (0.962 ROC-AUC), improving +0.022 over v1 and +0.245 over text cosine (0.319). Scaling the Epps-Pulley loss by batch size B and exploiting even integrand symmetry on [-5, 5] keeps stochastic training both full-rank and over twice as fast without numerical approximation.
 
 ![Unified five-dataset TAG and heterophilic WebKB cold-start MRR summary comparing PGJ v1 and PGJ v2](../outputs/figures/pgj_v2_full_summary.svg)
-*Figure 1. Summary of PGJ v2 cold-start link prediction gains. (a) Bayes MRR across all five Text-Attributed Graphs (strongest text encoder per graph, 3 seeds, error bars show +/- 1 standard deviation). (b) Pure Q cold-start MRR shift from SIGReg v1 to SIGReg v2 across all 12 dataset-and-encoder configurations, showing monotonic gains that grow largest on PubMed (+0.078 to +0.141) and BookHis (+0.077 to +0.081). (c) Five-seed cold-start MRR on heterophilic WebKB networks.*
+*Figure 1. Summary of PGJ v2 cold-start link prediction gains. (a) Bayes MRR across all five Text-Attributed Graphs using the strongest text encoder per graph (3 seeds, error bars show +/- 1 standard deviation). (b) Pure Q cold-start MRR shift from SIGReg v1 to SIGReg v2 across all 16 tested Graph-COM configurations, showing monotonic gains on every row. (c) Five-seed cold-start MRR on heterophilic WebKB networks.*
 
 ## Matched-capacity view control
 

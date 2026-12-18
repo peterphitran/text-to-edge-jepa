@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Step-matched Architecture $\times$ View factorial control (exact 480 optimizer steps per cell, 3 seeds, SBERT, pure $Q$ alignment). Giving BadView-SSL learnable per-node embeddings (EmbGCN) raises MRR 4.2--4.6$\times$ over the anonymous 7-feature GCN, isolating an encoder-capacity confound; direct per-node GoodView SIGReg-JEPA still leads matched-capacity EmbGCN BadView by 1.5--1.8$\times$ at 480 steps (and 2.1$\times$ at full convergence on WikiCS).}
+\label{tab:badview_factorial}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Architecture \& View (480 Steps) & Cora MRR & Cora AUC & WikiCS MRR & WikiCS AUC \\
+\midrule
+AnonGCN + BadView (original BadView-SSL) & 0.032 & 0.652 & 0.048 & 0.737 \\
+AnonGCN + GoodView (PPR pairs) & 0.025 & 0.571 & 0.061 & 0.707 \\
+EmbGCN + BadView (learnable per-node emb.) & 0.147 & 0.804 & 0.201 & 0.862 \\
+EmbGCN + GoodView (learnable per-node emb.) & 0.153 & 0.816 & 0.131 & 0.799 \\
+EmbTable + GoodView (SIGReg-JEPA v2) & \textbf{0.261} & \textbf{0.863} & \textbf{0.293} & \textbf{0.823} \\
+\bottomrule
+\end{tabular}}
+\end{table}

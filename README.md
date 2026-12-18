@@ -11,8 +11,8 @@ Attributed homogeneous graphs expose two separate modalities observing one laten
 ## Repository Layout
 
 * `pgj/`: Core library (`data.py`, `struct_jepa.py`, `alignment.py`, `unpaired.py`, `baselines.py`, `metrics.py`, `theory.py`).
-* `scripts/`: Reproducible experiment runners (`run_theory_verification.py`, `run_final_benchmarks.py`, `run_updated_benchmarks.py`, `run_pubmed_bookhis_v2.py`, `run_subspace_and_matched_factorial.py`, `run_pillar2_hard_regimes.py`, `make_figures.py`, `plot_v2_results.py`, `sync_paper_tables.py`).
-* `docs/`: Formal theorem notes (`theory.md`), PGJ v2 paper updates (`pgj-v2-paper-updates.md`), and writeups (`blog-draft.md`).
+* `scripts/`: Reproducible experiment runners (`run_theory_verification.py`, `run_final_benchmarks.py`, `run_updated_benchmarks.py`, `run_pubmed_bookhis_v2.py`, `run_remaining_table1_v2.py`, `run_subspace_and_matched_factorial.py`, `run_pillar2_hard_regimes.py`), figure builders (`make_figures.py`, `plot_v2_results.py`, `plot_full_table1_summary.py`), and LaTeX table exporters (`sync_paper_tables.py`, `export_v2_latex_tables.py`).
+* `docs/`: Formal theorem notes (`theory.md`), complete PGJ v2 academic revision pack (`pgj-v2-paper-updates.md`), ready-to-compile LaTeX tables (`tables/`), and writeup (`blog-draft.md`).
 
 ## Quick Start
 
@@ -20,7 +20,10 @@ Attributed homogeneous graphs expose two separate modalities observing one laten
 uv sync
 uv run python scripts/run_theory_verification.py
 uv run python scripts/run_final_benchmarks.py
+uv run python scripts/run_subspace_and_matched_factorial.py
 uv run python scripts/run_pillar2_hard_regimes.py
+uv run python scripts/export_v2_latex_tables.py
+uv run python scripts/plot_full_table1_summary.py
 ```
 
 ## Citation
