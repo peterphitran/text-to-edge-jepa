@@ -42,7 +42,7 @@ def main() -> None:
         "``+ fixed $w$'' and ``+ gate'' fuse LEAP's score with text cosine, calibrated like \\method's scores, at one weight chosen on "
         "validation or through \\method's degree gate with $\\tau_0$ from the usual grid (0.1 to 20); ``gate$_{\\text{wide}}$'' extends "
         "that grid to 500. The last two columns are \\method's fused scores. $^{+}$/$^{-}$: the gate is above/below LEAP + fixed $w$ and "
-        "the 95\\% bootstrap interval that resamples whole queries excludes zero. On PubMed, WikiCS and BookHis LEAP's selected epoch was "
+        "the 95\\% bootstrap interval that resamples whole queries excludes zero. On PubMed, WikiCS and BookHis LEAP's selected epoch is "
         "within 1{,}000 of the cap on most seeds.}\n"
         "\\label{tab:leap}\n\\footnotesize\n\\setlength{\\tabcolsep}{3pt}\n\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{lrrrrrrrrrrrrrr}\n\\toprule\n"

@@ -12,9 +12,13 @@ def n(x: int) -> str:
     return f"{x:,}".replace(",", "{,}")
 
 
-def fmt(block: dict, method: str) -> str:
+STDS: list[float] = []
+
+
+def fmt(block: dict, method: str) -> float:
     m = block["mrr"][method]
-    return f"{m['mean']:.3f} $\\pm$ {m['std']:.3f}"
+    STDS.append(m["std"])
+    return m["mean"]
 
 
 def main() -> None:
@@ -29,16 +33,17 @@ def main() -> None:
     gate_row("Text + degree prior", "SIGReg-JEPA", "Text + degree prior")
     rows.append(("\\midrule", []))
     for enc, short in [("SIGReg-JEPA", "SIGReg"), ("Spectral-PPR", "Spectral")]:
-        gate_row(f"\\method{{}} ({short}) + fixed $w$", enc, "Fixed w")
-        gate_row(f"\\method{{}} ({short}) + gate", enc, "Degree gate")
-        gate_row(f"\\method{{}} ({short}) + fixed $w$ + prior", enc, "Fixed w + degree prior")
-        gate_row(f"\\method{{}} ({short}) + gate + prior", enc, "Degree gate + degree prior")
+        gate_row(f"{short} + fixed $w$", enc, "Fixed w")
+        gate_row(f"{short} + gate", enc, "Degree gate")
+        gate_row(f"{short} + fixed $w$ + prior", enc, "Fixed w + degree prior")
+        gate_row(f"{short} + gate + prior", enc, "Degree gate + degree prior")
     rows.append(("\\midrule", []))
     tower = s["tower"]
     for label, key in [("Two-tower", "Two-Tower (tuned) [Pure]"), ("Two-tower + fixed $w$", "Two-Tower (tuned) + Text [Fused]"),
                        ("Two-tower + gate", "Two-Tower (tuned) + Text [Degree-adaptive]")]:
         m = tower[key]["mrr"]
-        rows.append((label, [f"{m['mean']:.3f} $\\pm$ {m['std']:.3f}", DASH, DASH, DASH]))
+        STDS.append(m["std"])
+        rows.append((label, [m["mean"], DASH, DASH, DASH]))
     for name, key, methods in [
         ("DEAL", "deal", [("", "DEAL"), (" + fixed $w$", "DEAL cross + fixed w"), (" + gate", "DEAL cross + degree gate")]),
         ("LEAP", "leap", [("", "LEAP"), (" + fixed $w$", "LEAP + fixed w"), (" + gate$_{\\text{wide}}$", "LEAP + degree gate (wide tau0)")]),
@@ -46,7 +51,15 @@ def main() -> None:
         for suffix, m in methods:
             rows.append((name + suffix, [fmt(s[key]["random"], m), fmt(s[key]["matched"], m), DASH, DASH]))
 
-    body = "\n".join(label if not vals else f"{label} & " + " & ".join(vals) + " \\\\" for label, vals in rows)
+    best = [max(v[i] for _, v in rows if v and not isinstance(v[i], str)) for i in range(len(SETS))]
+
+    def cell(v, i: int) -> str:
+        if isinstance(v, str):
+            return v
+        return f"\\textbf{{{v:.3f}}}" if v == best[i] else f"{v:.3f}"
+
+    body = "\n".join(label if not vals else f"{label} & " + " & ".join(cell(v, i) for i, v in enumerate(vals)) + " \\\\"
+                     for label, vals in rows)
     sp = s["split"]
     tex = (
         "\\begin{table}[t]\n\\centering\n"
@@ -55,13 +68,14 @@ def main() -> None:
         f"({n(sp['test_nodes'])}); each test paper is scored only against the 2017 graph. "
         "Candidates: 500 random negatives, 100 degree-matched, 100 of exactly the positive's degree (53\\% of test edges), or all observed "
         "papers. ``Prior'' adds a popularity score $\\beta \\log(1+d_u)$ with $\\beta$ chosen on validation. \\method's gate uses $\\tau_0 \\in [0.1, 500]$ "
-        "(selected: 50 on every seed); DEAL's gate and the two-tower's use the grid $[0.1, 20]$, and DEAL chose 20 on every seed, so its "
-        "gated score may be understated. Baselines were run with random and degree-matched candidates only.}\n"
-        "\\label{tab:chrono}\n\\scriptsize\n\\setlength{\\tabcolsep}{2.5pt}\n\\resizebox{\\columnwidth}{!}{%\n"
+        "(selected: 50 on every seed); DEAL's gate and the two-tower's use the grid $[0.1, 20]$, and DEAL chooses 20 on every seed, so its "
+        "gated score may be understated. We run the baselines with random and degree-matched candidates only. SIGReg and Spectral are "
+        f"\\method's two structural encoders. Standard deviations across seeds are at most {max(STDS):.3f}.}}\n"
+        "\\label{tab:chrono}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
         "\\begin{tabular}{lcccc}\n\\toprule\n"
         "Method & Random & Matched & Exact & Full \\\\\n\\midrule\n"
         + body
-        + "\n\\bottomrule\n\\end{tabular}}\n\\end{table}\n"
+        + "\n\\bottomrule\n\\end{tabular}\n\\end{table}\n"
     )
     (ROOT / "paper/tables/tab15_chrono_arxiv.tex").write_text(tex)
     print(tex)

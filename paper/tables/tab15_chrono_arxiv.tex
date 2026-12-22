@@ -1,35 +1,34 @@
 \begin{table}[t]
 \centering
-\caption{Chronological cold start on ogbn-arxiv (SBERT, MRR, 3 seeds, 3{,}000 test edges per seed). Papers up to 2017 are observed (90{,}941 nodes, 369{,}033 edges), 2018 papers are validation nodes and papers from 2019 on are test nodes (48{,}603); each test paper is scored only against the 2017 graph. Candidates: 500 random negatives, 100 degree-matched, 100 of exactly the positive's degree (53\% of test edges), or all observed papers. ``Prior'' adds a popularity score $\beta \log(1+d_u)$ with $\beta$ chosen on validation. \method's gate uses $\tau_0 \in [0.1, 500]$ (selected: 50 on every seed); DEAL's gate and the two-tower's use the grid $[0.1, 20]$, and DEAL chose 20 on every seed, so its gated score may be understated. Baselines were run with random and degree-matched candidates only.}
+\caption{Chronological cold start on ogbn-arxiv (SBERT, MRR, 3 seeds, 3{,}000 test edges per seed). Papers up to 2017 are observed (90{,}941 nodes, 369{,}033 edges), 2018 papers are validation nodes and papers from 2019 on are test nodes (48{,}603); each test paper is scored only against the 2017 graph. Candidates: 500 random negatives, 100 degree-matched, 100 of exactly the positive's degree (53\% of test edges), or all observed papers. ``Prior'' adds a popularity score $\beta \log(1+d_u)$ with $\beta$ chosen on validation. \method's gate uses $\tau_0 \in [0.1, 500]$ (selected: 50 on every seed); DEAL's gate and the two-tower's use the grid $[0.1, 20]$, and DEAL chooses 20 on every seed, so its gated score may be understated. We run the baselines with random and degree-matched candidates only. SIGReg and Spectral are \method's two structural encoders. Standard deviations across seeds are at most 0.011.}
 \label{tab:chrono}
-\scriptsize
-\setlength{\tabcolsep}{2.5pt}
-\resizebox{\columnwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lcccc}
 \toprule
 Method & Random & Matched & Exact & Full \\
 \midrule
-Text cosine & 0.542 $\pm$ 0.007 & 0.598 $\pm$ 0.005 & 0.742 $\pm$ 0.009 & 0.081 $\pm$ 0.003 \\
-Text + degree prior & 0.675 $\pm$ 0.004 & 0.634 $\pm$ 0.004 & 0.742 $\pm$ 0.009 & 0.119 $\pm$ 0.003 \\
+Text cosine & 0.542 & 0.598 & 0.742 & 0.081 \\
+Text + degree prior & 0.675 & 0.634 & 0.742 & 0.119 \\
 \midrule
-\method{} (SIGReg) + fixed $w$ & 0.601 $\pm$ 0.007 & 0.611 $\pm$ 0.004 & 0.747 $\pm$ 0.009 & 0.090 $\pm$ 0.003 \\
-\method{} (SIGReg) + gate & 0.658 $\pm$ 0.004 & 0.629 $\pm$ 0.005 & 0.753 $\pm$ 0.009 & 0.105 $\pm$ 0.001 \\
-\method{} (SIGReg) + fixed $w$ + prior & 0.685 $\pm$ 0.003 & 0.649 $\pm$ 0.006 & 0.754 $\pm$ 0.011 & 0.120 $\pm$ 0.004 \\
-\method{} (SIGReg) + gate + prior & 0.689 $\pm$ 0.003 & 0.665 $\pm$ 0.004 & 0.749 $\pm$ 0.009 & 0.109 $\pm$ 0.004 \\
-\method{} (Spectral) + fixed $w$ & 0.566 $\pm$ 0.005 & 0.617 $\pm$ 0.005 & 0.748 $\pm$ 0.008 & 0.081 $\pm$ 0.003 \\
-\method{} (Spectral) + gate & 0.603 $\pm$ 0.002 & 0.622 $\pm$ 0.007 & 0.750 $\pm$ 0.010 & 0.088 $\pm$ 0.004 \\
-\method{} (Spectral) + fixed $w$ + prior & 0.688 $\pm$ 0.004 & 0.652 $\pm$ 0.004 & 0.750 $\pm$ 0.009 & 0.119 $\pm$ 0.005 \\
-\method{} (Spectral) + gate + prior & 0.697 $\pm$ 0.002 & 0.661 $\pm$ 0.005 & 0.750 $\pm$ 0.010 & 0.114 $\pm$ 0.004 \\
+SIGReg + fixed $w$ & 0.601 & 0.611 & 0.747 & 0.090 \\
+SIGReg + gate & 0.658 & 0.629 & 0.753 & 0.105 \\
+SIGReg + fixed $w$ + prior & 0.685 & 0.649 & \textbf{0.754} & \textbf{0.120} \\
+SIGReg + gate + prior & 0.689 & \textbf{0.665} & 0.749 & 0.109 \\
+Spectral + fixed $w$ & 0.566 & 0.617 & 0.748 & 0.081 \\
+Spectral + gate & 0.603 & 0.622 & 0.750 & 0.088 \\
+Spectral + fixed $w$ + prior & 0.688 & 0.652 & 0.750 & 0.119 \\
+Spectral + gate + prior & \textbf{0.697} & 0.661 & 0.750 & 0.114 \\
 \midrule
-Two-tower & 0.566 $\pm$ 0.001 & -- & -- & -- \\
-Two-tower + fixed $w$ & 0.586 $\pm$ 0.005 & -- & -- & -- \\
-Two-tower + gate & 0.584 $\pm$ 0.008 & -- & -- & -- \\
-DEAL & 0.619 $\pm$ 0.006 & 0.602 $\pm$ 0.001 & -- & -- \\
-DEAL + fixed $w$ & 0.630 $\pm$ 0.008 & 0.628 $\pm$ 0.009 & -- & -- \\
-DEAL + gate & 0.685 $\pm$ 0.001 & 0.642 $\pm$ 0.007 & -- & -- \\
-LEAP & 0.462 $\pm$ 0.002 & 0.446 $\pm$ 0.001 & -- & -- \\
-LEAP + fixed $w$ & 0.670 $\pm$ 0.001 & 0.661 $\pm$ 0.006 & -- & -- \\
-LEAP + gate$_{\text{wide}}$ & 0.633 $\pm$ 0.005 & 0.656 $\pm$ 0.003 & -- & -- \\
+Two-tower & 0.566 & -- & -- & -- \\
+Two-tower + fixed $w$ & 0.586 & -- & -- & -- \\
+Two-tower + gate & 0.584 & -- & -- & -- \\
+DEAL & 0.619 & 0.602 & -- & -- \\
+DEAL + fixed $w$ & 0.630 & 0.628 & -- & -- \\
+DEAL + gate & 0.685 & 0.642 & -- & -- \\
+LEAP & 0.462 & 0.446 & -- & -- \\
+LEAP + fixed $w$ & 0.670 & 0.661 & -- & -- \\
+LEAP + gate$_{\text{wide}}$ & 0.633 & 0.656 & -- & -- \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
