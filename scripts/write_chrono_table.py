@@ -69,7 +69,7 @@ def main() -> None:
         "Candidates: 500 random negatives, 100 degree-matched, 100 of exactly the positive's degree (53\\% of test edges), or all observed "
         "papers. ``Prior'' adds a popularity score $\\beta \\log(1+d_u)$ with $\\beta$ chosen on validation. \\method's gate uses $\\tau_0 \\in [0.1, 500]$ "
         "(selected: 50 on every seed); DEAL's gate and the two-tower's use the grid $[0.1, 20]$, and DEAL chooses 20 on every seed, so its "
-        "gated score may be understated. We run the baselines with random and degree-matched candidates only. SIGReg and Spectral are "
+        "gated score may be understated. We run DEAL and LEAP with random and degree-matched candidates and the two-tower model with random candidates only. SIGReg and Spectral are "
         f"\\method's two structural encoders. Standard deviations across seeds are at most {max(STDS):.3f}.}}\n"
         "\\label{tab:chrono}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
         "\\begin{tabular}{lcccc}\n\\toprule\n"

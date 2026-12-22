@@ -25,7 +25,7 @@ def main() -> None:
         "up to 3{,}000 test edges per seed). DEAL is trained only on $E_{\\mathrm{obs}}$; its learning rate, training length (100 to 800 epochs) "
         "and mixing weight between its structure and attribute embeddings are chosen on validation. ``+ fixed $w$'' and ``+ gate'' fuse DEAL's "
         "cross score with text cosine, calibrated like \\method's scores, at one weight chosen on validation or through \\method's degree gate. The last two columns are \\method's "
-        "fused scores. DEAL's selected training length was the longest in the grid on most splits, so its numbers may understate it.}\n"
+        "fused scores. DEAL's selected training length was the longest in the grid on most splits, so its numbers may understate it. Spectral-PPR is recomputed in each experiment, and its CiteSeer scores vary between runs by up to 0.005 MRR (here 0.478 random and 0.665 matched, against 0.483 and 0.667 in Table~\\ref{tab:gate_ablation}).}\n"
         "\\label{tab:deal}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
         "\\begin{tabular}{lrrrrrrrrrrrr}\n\\toprule\n"
         " & \\multicolumn{6}{c}{500 random negatives} & \\multicolumn{6}{c}{100 degree-matched negatives} \\\\\n"

@@ -30,7 +30,7 @@ def main() -> None:
         "structure and text scores changes. Fixed $w$ uses one weight for every candidate, chosen on validation; the gate is \\method's "
         "$w = d_u/(d_u+\\tau_0)$; ``+ prior'' adds $\\beta \\log(1+d_u)$, an explicit popularity term, with $\\beta$ chosen on validation. "
         "The last column ranks by degree alone (random / matched). The gate beats a fixed weight on all 20 graph, encoder and negative-set "
-        "combinations (95\\% paired bootstrap intervals exclude zero). A fixed weight with a popularity prior beats the gate in 2 of 20, both "
+        "combinations (95\\% paired bootstrap intervals exclude zero). By the same test (differences whose interval includes zero count as ties), a fixed weight with a popularity prior beats the gate in 2 of 20, both "
         "Spectral-PPR on dense WikiCS and BookHis with random negatives; adding the same prior to the gate beats it in 18 of 20 and ties in 2.}\n"
         "\\label{tab:gate_ablation}\n\\footnotesize\n\\setlength{\\tabcolsep}{3.5pt}\n\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{llrrrrrrrrrrc}\n\\toprule\n"
