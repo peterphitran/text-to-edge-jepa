@@ -1,6 +1,6 @@
 \begin{table}[t]
 \centering
-\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree fusion lifts WebKB MRR by 39\% to 69\% over v1, recovers Cornell ROC-AUC (0.615 in v1 to 0.819 for Signed+$P_S$ v2 and 0.835 for Bilevel+$P^\star$ v2), and matches manual FastText whitening ROC-AUC on Amazon-ratings without dataset-specific tuning.}
+\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar alignment with symmetric signed operators and degree-adaptive fusion lifts WebKB MRR by 39\% to 69\% over structure-only scoring in an earlier, unregularized version of the pipeline; alignment and scoring change together here, and gains between structure-only scores are 19\% to 34\% (Table~\ref{tab:alignment_ablation}). It recovers Cornell ROC-AUC (0.615 in the earlier pipeline to 0.819 for signed $P_S$ and 0.835 for bilevel $P^\star$) and reaches the ROC-AUC of manual FastText whitening on Amazon-ratings without dataset-specific tuning.}
 \label{tab:heterophilic}
 \footnotesize
 \renewcommand{\arraystretch}{0.92}
@@ -8,27 +8,27 @@
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{llrr}
 \toprule
-Dataset (Hom.) & Method & MRR & ROC-AUC \\
+Dataset (hom.) & Method & MRR & ROC-AUC \\
 \midrule
-Wisconsin (0.20) & Text-Cosine & 0.121 $\pm$ 0.023 & 0.604 $\pm$ 0.090 \\
- & Signed + $P_S$ v1 (Pure) & 0.217 $\pm$ 0.085 & \textbf{0.758} $\pm$ 0.059 \\
- & Signed + $P_S$ v2 (Bayes) & \textbf{0.304} $\pm$ 0.110 & 0.739 $\pm$ 0.098 \\
- & Bilevel + $P^\star$ v2 (Bayes) & 0.287 $\pm$ 0.087 & 0.754 $\pm$ 0.065 \\
+Wisconsin (0.20) & Text cosine & 0.121 $\pm$ 0.023 & 0.604 $\pm$ 0.090 \\
+ & Signed + $P_S$, earlier (structure) & 0.217 $\pm$ 0.085 & \textbf{0.758} $\pm$ 0.059 \\
+ & Signed + $P_S$ (fused) & \textbf{0.304} $\pm$ 0.110 & 0.739 $\pm$ 0.098 \\
+ & Bilevel + $P^\star$ (fused) & 0.287 $\pm$ 0.087 & 0.754 $\pm$ 0.065 \\
 \midrule
-Cornell (0.13) & Text-Cosine & 0.129 $\pm$ 0.034 & \textbf{0.871} $\pm$ 0.185 \\
- & Signed + $P_S$ v1 (Pure) & 0.167 $\pm$ 0.041 & 0.615 $\pm$ 0.117 \\
- & Signed + $P_S$ v2 (Bayes) & \textbf{0.232} $\pm$ 0.083 & 0.819 $\pm$ 0.158 \\
- & Bilevel + $P^\star$ v2 (Bayes) & 0.212 $\pm$ 0.056 & 0.835 $\pm$ 0.104 \\
+Cornell (0.13) & Text cosine & 0.129 $\pm$ 0.034 & \textbf{0.871} $\pm$ 0.185 \\
+ & Signed + $P_S$, earlier (structure) & 0.167 $\pm$ 0.041 & 0.615 $\pm$ 0.117 \\
+ & Signed + $P_S$ (fused) & \textbf{0.232} $\pm$ 0.083 & 0.819 $\pm$ 0.158 \\
+ & Bilevel + $P^\star$ (fused) & 0.212 $\pm$ 0.056 & 0.835 $\pm$ 0.104 \\
 \midrule
-Texas (0.11) & Text-Cosine & 0.104 $\pm$ 0.011 & 0.605 $\pm$ 0.102 \\
- & Signed + $P_S$ v1 (Pure) & 0.191 $\pm$ 0.063 & 0.681 $\pm$ 0.060 \\
- & Signed + $P_S$ v2 (Bayes) & \textbf{0.322} $\pm$ 0.088 & \textbf{0.718} $\pm$ 0.101 \\
- & Bilevel + $P^\star$ v2 (Bayes) & 0.240 $\pm$ 0.081 & 0.688 $\pm$ 0.092 \\
+Texas (0.11) & Text cosine & 0.104 $\pm$ 0.011 & 0.605 $\pm$ 0.102 \\
+ & Signed + $P_S$, earlier (structure) & 0.191 $\pm$ 0.063 & 0.681 $\pm$ 0.060 \\
+ & Signed + $P_S$ (fused) & \textbf{0.322} $\pm$ 0.088 & \textbf{0.718} $\pm$ 0.101 \\
+ & Bilevel + $P^\star$ (fused) & 0.240 $\pm$ 0.081 & 0.688 $\pm$ 0.092 \\
 \midrule
-Amazon (0.38) & Text-Cosine & 0.158 $\pm$ 0.004 & 0.650 $\pm$ 0.005 \\
- & PPR v1 Manual (Bayes) & \textbf{0.293} $\pm$ 0.004 & 0.814 $\pm$ 0.008 \\
- & PPR v2 Auto (Pure) & 0.241 $\pm$ 0.002 & \textbf{0.815} $\pm$ 0.006 \\
- & PPR v2 Auto (Bayes) & 0.275 $\pm$ 0.002 & 0.813 $\pm$ 0.005 \\
+Amazon (0.38) & Text cosine & 0.158 $\pm$ 0.004 & 0.650 $\pm$ 0.005 \\
+ & PPR, earlier, manual whitening (fused) & \textbf{0.293} $\pm$ 0.004 & 0.814 $\pm$ 0.008 \\
+ & PPR (structure) & 0.241 $\pm$ 0.002 & \textbf{0.815} $\pm$ 0.006 \\
+ & PPR (fused) & 0.275 $\pm$ 0.002 & 0.813 $\pm$ 0.005 \\
 \bottomrule
 \end{tabular}}
 \end{table}

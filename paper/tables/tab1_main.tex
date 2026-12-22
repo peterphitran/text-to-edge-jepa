@@ -1,6 +1,6 @@
 \begin{table*}[t]
 \centering
-\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. Identical Text-Cosine scores across the v1 and v2 runners confirm identical splits and negative pools for Sup-MLP and BadView-SSL. $^{\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}
+\caption{Cold-start link prediction MRR for new-to-existing links (3 seeds, 500 non-neighbor negatives per test edge, $k=128$). Structure is the structure-only score $\langle P_S s_u, \hat{s}_v \rangle$; fused is degree-adaptive fusion with text cosine. The better fused score beats text cosine, the supervised MLP and same-node augmentation SSL (BadView-SSL) on every row, and each fused variant alone also beats text cosine on every row (smallest margin 0.045, CiteSeer SBERT), while structure-only scores trail text cosine on every public Cora and CiteSeer row and on PubMed SBERT. Sup-MLP and BadView-SSL come from an earlier run on the same splits; identical text cosine scores across the two runs confirm identical splits and negatives. $^{\dagger}$Platonic-Wiki-BERT negative-control rows use the earlier, unregularized aligner.}
 \label{tab:main_results}
 \footnotesize
 \renewcommand{\arraystretch}{0.92}
@@ -8,7 +8,7 @@
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrrrr}
 \toprule
-Dataset & Text Encoder & Text-Cosine & Sup-MLP & BadView-SSL & SIGReg v2 (Pure) & SIGReg v2 (Bayes) & Spectral-PPR v2 (Pure / Bayes) \\
+Dataset & Text encoder & Text cosine & Sup-MLP & BadView-SSL & SIGReg (structure) & SIGReg (fused) & Spectral-PPR (structure / fused) \\
 \midrule
 WikiCS & LLM2Vec & 0.319 & 0.395 & 0.041 & 0.495 & 0.521 & 0.505 / \textbf{0.564} \\
 WikiCS & OpenAI emb-3 & 0.326 & 0.388 & 0.045 & 0.497 & 0.529 & 0.498 / \textbf{0.545} \\

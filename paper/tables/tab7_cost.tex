@@ -1,0 +1,26 @@
+\begin{table*}[t]
+\centering
+\caption{Training cost with SBERT text (wall-clock seconds on one NVIDIA L4 GPU after warm-up, mean $\pm$ std over 3 splits). \method times include structural encoding, GCV-Ridge-Polar alignment and choosing $\tau_0$ on validation. Two-tower times include the validation checks used for early stopping but not the choice of fusion weight. ``Best setting'' trains only the setting the search selected; the search trains all 8. DEAL and LEAP retrain the setting their comparisons chose on validation (Tables~\ref{tab:deal} and~\ref{tab:leap}); DEAL trains a fixed number of epochs and its search covers 8 settings. LEAP stops 1{,}000 epochs after its best validation checkpoint (at most 10{,}000); we time only its chosen setting, and its search covers 12. arXiv uses the chronological split of Table~\ref{tab:chrono}. SIGReg-JEPA trains longer on PubMed and BookHis, as in Table~\ref{tab:main_results}. Parameters count learned weights; Spectral-PPR has none. Observed-edge counts vary slightly across splits; we show the mean.}
+\label{tab:cost}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Cora & CiteSeer & PubMed & WikiCS & BookHis & arXiv \\
+\midrule
+Nodes / observed edges & 2{,}708 / 2{,}654 & 3{,}186 / 2{,}002 & 19{,}717 / 21{,}947 & 11{,}701 / 103{,}677 & 41{,}551 / 124{,}490 & 169{,}343 / 369{,}033 \\
+\midrule
+Spectral-PPR & 2.1 $\pm$ 0.0 & 1.9 $\pm$ 0.1 & 8.4 $\pm$ 0.2 & 6.1 $\pm$ 0.3 & 12.0 $\pm$ 0.4 & 38.9 $\pm$ 2.3 \\
+SIGReg-JEPA & 4.8 $\pm$ 0.3 & 4.5 $\pm$ 0.1 & 26.2 $\pm$ 1.0 & 13.0 $\pm$ 1.1 & 90.7 $\pm$ 1.1 & 296.5 $\pm$ 1.6 \\
+Two-tower (best setting) & 5.2 $\pm$ 0.6 & 2.9 $\pm$ 1.4 & 33.6 $\pm$ 4.5 & 125.4 $\pm$ 37.8 & 129.3 $\pm$ 13.9 & 69.9 $\pm$ 11.4 \\
+Two-tower (8-setting search) & 22.4 $\pm$ 1.2 & 18.6 $\pm$ 1.1 & 113.7 $\pm$ 10.5 & 494.4 $\pm$ 77.5 & 464.9 $\pm$ 23.3 & 986.9 $\pm$ 19.7 \\
+DEAL (best setting) & 5.9 $\pm$ 1.5 & 7.2 $\pm$ 0.1 & 11.9 $\pm$ 0.2 & 37.5 $\pm$ 10.3 & 58.1 $\pm$ 0.8 & 190.4 $\pm$ 0.2 \\
+DEAL (8-setting search) & 28.9 $\pm$ 0.4 & 29.2 $\pm$ 0.5 & 51.7 $\pm$ 0.5 & 173.7 $\pm$ 4.7 & 226.2 $\pm$ 3.2 & 731.6 $\pm$ 1.1 \\
+LEAP (best setting) & 104.6 $\pm$ 13.5 & 82.5 $\pm$ 19.9 & 388.0 $\pm$ 4.3 & 360.4 $\pm$ 20.9 & 638.9 $\pm$ 33.6 & 1684.0 $\pm$ 441.7 \\
+\quad LEAP epochs trained & 5{,}675--7{,}600 & 3{,}925--7{,}125 & 10{,}000 & 9{,}100--10{,}000 & 8{,}725--10{,}000 & 5{,}175--10{,}000 \\
+\midrule
+Params, SIGReg-JEPA & 243K & 285K & 1.77M & 1.05M & 3.72M & 11.64M \\
+Params, two-tower & 525K & 525K & 525K & 525K & 525K & 525K \\
+\bottomrule
+\end{tabular}
+\end{table*}

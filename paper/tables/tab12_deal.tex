@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\caption{\method versus DEAL \citep{hao2020deal} on identical strict splits and candidate sets (SBERT, MRR, 3 seeds, up to 3{,}000 test edges per seed). DEAL is trained only on $E_{\mathrm{obs}}$; its learning rate, training length (100 to 800 epochs) and mixing weight between its structure and attribute embeddings are chosen on validation. ``+ fixed $w$'' and ``+ gate'' fuse DEAL's cross score with text cosine, calibrated like \method's scores, at one weight chosen on validation or through \method's degree gate. The last two columns are \method's fused scores. DEAL's selected training length was the longest in the grid on most splits, so its numbers may understate it.}
+\label{tab:deal}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+ & \multicolumn{6}{c}{500 random negatives} & \multicolumn{6}{c}{100 degree-matched negatives} \\
+\cmidrule(lr){2-7}\cmidrule(lr){8-13}
+Dataset & Text & DEAL & + fixed $w$ & + gate & SIGReg & Spectral & Text & DEAL & + fixed $w$ & + gate & SIGReg & Spectral \\
+\midrule
+Cora & 0.341 & 0.371 & 0.369 & \textbf{0.406} & 0.397 & 0.402 & 0.518 & 0.559 & 0.566 & \textbf{0.598} & 0.595 & 0.590 \\
+CiteSeer & 0.438 & 0.471 & 0.458 & \textbf{0.504} & 0.483 & 0.478 & 0.617 & 0.649 & 0.661 & \textbf{0.696} & 0.679 & 0.665 \\
+PubMed & 0.382 & 0.455 & 0.462 & \textbf{0.511} & 0.472 & 0.477 & 0.570 & 0.630 & 0.638 & \textbf{0.646} & 0.610 & 0.618 \\
+WikiCS & 0.233 & 0.482 & 0.482 & \textbf{0.492} & 0.456 & 0.466 & 0.377 & 0.594 & 0.596 & 0.598 & 0.563 & \textbf{0.599} \\
+BookHis & 0.314 & 0.495 & 0.500 & \textbf{0.515} & 0.461 & 0.450 & 0.412 & 0.533 & 0.537 & \textbf{0.540} & 0.493 & 0.518 \\
+\bottomrule
+\end{tabular}
+\end{table*}

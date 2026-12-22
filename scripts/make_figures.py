@@ -55,6 +55,11 @@ def load_main_data() -> tuple[dict, str]:
     return json.loads(Path("outputs/study_2x2_v1.json").read_text()), "fused_no"
 
 
+def sci(x: float) -> str:
+    mant, exp = f"{x:.1e}".split("e")
+    return f"{mant} \\times 10^{{{int(exp)}}}"
+
+
 def make_fig1_alignment_law(out_dir: Path) -> None:
     main_data, _ = load_main_data()
 
@@ -110,7 +115,7 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
 
     ax.text(
         0.04, 0.94,
-        f"Pearson $r = {r_p:.3f}$\nSpearman $\\rho = {rho_s:.3f}$\n$p = {p_p:.1e}$ ($n = {len(all_x)}$)",
+        f"Pearson $r = {r_p:.3f}$\nSpearman $\\rho = {rho_s:.3f}$\n$p = {sci(p_p)}$ ($n = {len(all_x)}$)",
         transform=ax.transAxes,
         va="top",
         ha="left",
@@ -126,13 +131,12 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
         plt.Line2D([0], [0], marker=mk, color="w", markerfacecolor=PALETTE["slate"], markersize=6.5, label=lbl)
         for _, (mk, lbl) in struct_markers.items()
     ]
-    leg1 = ax.legend(handles=ds_handles, title="Dataset (Color)", loc="lower right", frameon=True, edgecolor="#333333", framealpha=0.96, fontsize=8.2, title_fontsize=8.5)
+    leg1 = ax.legend(handles=ds_handles, title="Dataset", loc="lower right", frameon=True, edgecolor="#333333", framealpha=0.96, fontsize=8.2, title_fontsize=8.5)
     ax.add_artist(leg1)
-    ax.legend(handles=mk_handles, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3, frameon=False, fontsize=8.5)
+    ax.legend(handles=mk_handles, loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=3, frameon=False, fontsize=8.5)
 
-    ax.set_xlabel("Unsupervised Mutual-10NN Alignment (Structure vs. Text)")
-    ax.set_ylabel("Cold-Start Link MRR (Pure $Q$)")
-    ax.set_title("Platonic Alignment Predicts Cold-Start Link Accuracy", pad=24)
+    ax.set_xlabel("Mutual-10NN alignment of structure and text (label-free)")
+    ax.set_ylabel("Cold-start MRR, structure only")
     ax.set_xlim(0.0, 0.40)
     ax.set_ylim(0.0, 0.55)
     ax.set_yticks([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])

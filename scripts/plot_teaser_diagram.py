@@ -1,4 +1,4 @@
-"""Generate a minimalist ZLab/DyT/MoCo-style conceptual teaser figure (vector PDF + PNG + SVG) for PGJ v2."""
+"""Generate a minimalist ZLab/DyT/MoCo-style conceptual teaser figure (vector PDF + PNG + SVG) for PGJ, centered on degree-adaptive fusion."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
-import qualia
+import numpy as np
 
 # Exact ZLab Figure Guide colors (DyT / Figure Guide recommended palette)
 INDIGO = "#483e8c"
@@ -18,7 +18,10 @@ MUTED = "#444444"
 plt.rcParams.update({
     "font.family": "sans-serif",
     "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "mathtext.fontset": "stixsans",
+    "mathtext.fontset": "custom",
+    "mathtext.rm": "Arial",
+    "mathtext.it": "Arial:italic",
+    "mathtext.bf": "Arial:bold",
     "text.color": BLACK,
     "figure.dpi": 200,
 })
@@ -123,90 +126,86 @@ def make_teaser(out_paths: list[Path]) -> None:
     ax.axis("off")
 
     # =========================================================================
-    # LEFT: (a) Bad-View Graph SSL (x in [0.2, 3.85])
+    # LEFT: (a) the PGJ scoring pipeline (x in [0.15, 6.75])
     # =========================================================================
-    ax.text(2.00, 3.42, "(a) Bad-View Graph SSL", ha="center", va="center", fontsize=11.8, color=BLACK)
+    ax.text(3.45, 3.46, "(a) Scoring a cold-start link", ha="center", va="center", fontsize=11.8, color=BLACK)
 
-    # Bottom: two corruptions of the SAME node u
-    _draw_mini_graph(ax, 1.10, 0.68, scale=0.95, highlight={1: CORAL}, dropped_edges={(0, 1), (2, 4)}, node_labels={1: "$u$"})
-    _draw_mini_graph(ax, 2.90, 0.68, scale=0.95, highlight={1: CORAL}, dropped_edges={(1, 2), (0, 3)}, node_labels={1: "$u$"})
-    ax.text(1.10, 0.20, "corrupted $\\tilde{G}_1(u)$", ha="center", va="center", fontsize=9.4, color=BLACK)
-    ax.text(2.90, 0.20, "corrupted $\\tilde{G}_2(u)$", ha="center", va="center", fontsize=9.4, color=BLACK)
-
-    # Middle: tight DyT-style GNN encoder boxes
-    _pill(ax, 1.10, 1.56, 1.30, 0.38, "GNN encoder", facecolor=BLUE, fontsize=10.2)
-    _pill(ax, 2.90, 1.56, 1.30, 0.38, "GNN encoder", facecolor=BLUE, fontsize=10.2)
-    _arrow(ax, 1.10, 1.02, 1.10, 1.34)
-    _arrow(ax, 2.90, 1.02, 2.90, 1.34)
-
-    # Representations
-    ax.text(1.10, 2.24, "$h_1(u)$", ha="center", va="center", fontsize=11.5, color=BLACK)
-    ax.text(2.90, 2.24, "$h_2(u)$", ha="center", va="center", fontsize=11.5, color=BLACK)
-    _arrow(ax, 1.10, 1.78, 1.10, 2.08)
-    _arrow(ax, 2.90, 1.78, 2.90, 2.08)
-
-    # Top: same-node invariance (arrows cleanly meet below label; failure note cleanly above!)
-    ax.text(2.00, 2.74, "same-node invariance", ha="center", va="center", fontsize=10.4, color=BLACK)
-    ax.text(2.00, 3.04, "retains nuisance $\\nu_u$  |  vanishes at $d_v = 0$", ha="center", va="center", fontsize=8.8, color="#9A3B1E")
-    _arrow(ax, 1.32, 2.38, 1.66, 2.62)
-    _arrow(ax, 2.68, 2.38, 2.34, 2.62)
-
-    # Clean single vertical divider (Wanda Fig. 1 style)
-    ax.plot([4.15, 4.15], [0.16, 3.44], color="#CCCCCC", linewidth=0.95, zorder=1)
-
-    # =========================================================================
-    # RIGHT: (b) Platonic Graph Alignment (PGJ v2) (x in [4.45, 10.05])
-    # =========================================================================
-    ax.text(7.25, 3.42, "(b) Platonic Graph Alignment (PGJ v2)", ha="center", va="center", fontsize=11.8, color=BLACK)
-
-    # --- Track 1: Topology Modality (Good Views over distinct linked nodes) ---
-    _draw_mini_graph(ax, 5.45, 0.68, scale=0.98, highlight={0: INDIGO, 2: INDIGO}, node_labels={0: "$u$", 2: "$v$"})
-    ax.text(5.45, 0.20, "distinct PPR pairs $(u, v)$", ha="center", va="center", fontsize=9.4, color=BLACK)
-
-    _pill(ax, 5.45, 1.56, 1.50, 0.38, "Structural JEPA", facecolor=INDIGO, fontsize=10.2)
-    _arrow(ax, 5.45, 1.02, 5.45, 1.34)
-
-    ax.text(5.45, 2.30, "$s_u$", ha="center", va="center", fontsize=12.5, color=BLACK)
-    _arrow(ax, 5.45, 1.78, 5.45, 2.13)
-
-    # --- Track 2: Frozen Text Modality (Unseen Zero-Edge Node v) ---
+    # Inputs: the observed graph around existing node u, and the texts of u and the new node v
+    _draw_mini_graph(ax, 1.25, 0.66, scale=0.98, highlight={0: INDIGO}, node_labels={0: "$u$"})
+    ax.text(1.25, 0.17, "observed graph: existing $u$", ha="center", va="center", fontsize=9.2, color=BLACK)
     doc = FancyBboxPatch(
-        (8.50, 0.44), 1.10, 0.48,
+        (5.10, 0.42), 1.10, 0.48,
         boxstyle="round,pad=0.02,rounding_size=0.05",
         facecolor="#FFFFFF", edgecolor=BLACK, linewidth=1.0, zorder=3,
     )
     ax.add_patch(doc)
-    for dy, wline in [(0.78, 0.80), (0.67, 0.86), (0.56, 0.62)]:
-        ax.plot([8.62, 8.62 + wline], [dy, dy], color=MUTED, linewidth=1.15, zorder=4)
-    ax.text(9.05, 0.20, "cold-start text $x_v$ ($d_v = 0$)", ha="center", va="center", fontsize=9.4, color=BLACK)
+    for dy, wline in [(0.76, 0.80), (0.65, 0.86), (0.54, 0.62)]:
+        ax.plot([5.22, 5.22 + wline], [dy, dy], color=MUTED, linewidth=1.15, zorder=4)
+    ax.text(5.65, 0.17, "texts $x_u$, new $x_v$ ($d_v = 0$)", ha="center", va="center", fontsize=9.2, color=BLACK)
 
-    _pill(ax, 9.05, 1.56, 1.50, 0.38, "Frozen Text LM", facecolor=BLUE, fontsize=10.2)
-    _arrow(ax, 9.05, 0.96, 9.05, 1.34)
+    # Encoders
+    _pill(ax, 1.25, 1.42, 1.90, 0.42, "Structural encoder\n(JEPA or Spectral-PPR)", facecolor=INDIGO, fontsize=8.4)
+    _pill(ax, 5.65, 1.42, 1.50, 0.40, "Frozen Text LM", facecolor=BLUE, fontsize=10.0)
+    _arrow(ax, 1.25, 0.98, 1.25, 1.20)
+    _arrow(ax, 5.65, 0.94, 5.65, 1.20)
 
-    ax.text(9.05, 2.30, "$t_v$", ha="center", va="center", fontsize=12.5, color=BLACK)
-    _arrow(ax, 9.05, 1.78, 9.05, 2.13)
+    # Embeddings and the closed-form bridge Q
+    ax.text(1.25, 2.00, "$s_u$", ha="center", va="center", fontsize=12.5, color=BLACK)
+    ax.text(5.65, 2.00, "$t_u, t_v$", ha="center", va="center", fontsize=12.0, color=BLACK)
+    _arrow(ax, 1.25, 1.64, 1.25, 1.86)
+    _arrow(ax, 5.65, 1.64, 5.65, 1.86)
+    _pill(ax, 3.45, 2.00, 1.36, 0.36, "Orthogonal $Q$", facecolor=CORAL, fontsize=10.0)
+    ax.text(3.45, 1.70, "closed-form GCV-Ridge-Polar", ha="center", va="center", fontsize=8.3, color=MUTED)
+    _arrow(ax, 5.22, 2.00, 4.17, 2.00)
 
-    # --- Center Bridge: One Closed-Form Orthogonal Projection Q ---
-    _pill(ax, 7.25, 2.30, 1.44, 0.38, "Orthogonal $Q$", facecolor=CORAL, fontsize=10.3)
-    ax.text(7.25, 1.94, "GCV-Ridge-Polar ($Q Q^\\top = I_k$)", ha="center", va="center", fontsize=8.5, color=MUTED)
+    # Two calibrated scores
+    ax.text(2.30, 2.56, "structure: $\\langle P_S s_u,\\, Q t_v \\rangle$", ha="center", va="center", fontsize=10.0, color=INDIGO)
+    ax.text(5.15, 2.56, "text: $\\cos(t_u, t_v)$", ha="center", va="center", fontsize=10.0, color=BLUE)
+    _arrow(ax, 1.40, 2.14, 1.80, 2.42)
+    _arrow(ax, 3.15, 2.20, 2.80, 2.42)
+    _arrow(ax, 5.60, 2.14, 5.35, 2.42)
 
-    # Clean short arrows: t_v -> Q -> score with P_S s_u
-    _arrow(ax, 8.84, 2.30, 8.01, 2.30)
-    _arrow(ax, 7.25, 2.52, 7.25, 2.82)
-    _arrow(ax, 5.66, 2.40, 6.26, 2.82)
+    # Degree-adaptive fusion, fed by the existing node's observed degree
+    _pill(ax, 3.70, 3.06, 4.30, 0.40,
+          "$w \\cdot$ structure $+\\ (1 - w) \\cdot$ text,     $w = d_u / (d_u + \\tau_0)$",
+          facecolor="#F4EFE6", textcolor=BLACK, fontsize=10.4)
+    _arrow(ax, 2.50, 2.70, 2.95, 2.84)
+    _arrow(ax, 4.95, 2.70, 4.50, 2.84)
+    ax.plot([0.80, 0.18, 0.18], [0.72, 0.72, 3.06], color=MUTED, linestyle="--", linewidth=1.0, zorder=2)
+    _arrow(ax, 0.18, 3.06, 1.53, 3.06, color=MUTED, lw=1.0)
+    ax.text(0.27, 2.60, "degree $d_u$", ha="left", va="center", fontsize=8.6, color=MUTED, rotation=90)
 
-    # Top: cold-start link score
-    ax.text(7.25, 2.98, "$\\langle P_S s_u,\\, Q t_v \\rangle$  +  degree Bayes fusion", ha="center", va="center", fontsize=10.6, color=BLACK)
+    # Divider
+    ax.plot([6.95, 6.95], [0.16, 3.44], color="#CCCCCC", linewidth=0.95, zorder=1)
 
-    fig.tight_layout(pad=0.14)
+    # =========================================================================
+    # RIGHT: (b) how much the fused score trusts structure
+    # =========================================================================
+    ax.text(8.62, 3.46, "(b) Degree-adaptive weight", ha="center", va="center", fontsize=11.8, color=BLACK)
+    sub = fig.add_axes([0.735, 0.17, 0.245, 0.62])
+    d = np.linspace(0, 30, 301)
+    for tau0, lw, alpha in [(1.5, 1.0, 0.45), (8.0, 1.0, 0.45), (3.0, 2.0, 1.0)]:
+        sub.plot(d, d / (d + tau0), color=INDIGO, linewidth=lw, alpha=alpha)
+    sub.text(19.0, 0.97, "$\\tau_0 = 1.5$", fontsize=7.8, color=MUTED, va="center")
+    sub.text(20.5, 0.80, "$\\tau_0 = 3$", fontsize=8.4, color=INDIGO, va="center")
+    sub.text(20.5, 0.62, "$\\tau_0 = 8$", fontsize=7.8, color=MUTED, va="center")
+    sub.annotate("no edges:\ntext only", xy=(0, 0), xytext=(3.2, 0.10), fontsize=8.2, color=BLUE,
+                 arrowprops={"arrowstyle": "-|>", "color": BLUE, "lw": 0.9})
+    sub.text(29.5, 0.30, "hubs:\nmostly structure", fontsize=8.2, color=INDIGO, ha="right")
+    sub.set_xlim(0, 30)
+    sub.set_ylim(0, 1.02)
+    sub.set_xlabel("observed degree $d_u$ of existing node", fontsize=8.6)
+    sub.set_ylabel("weight on structure $w$", fontsize=8.6)
+    sub.tick_params(labelsize=7.8)
+    for side in ["top", "right"]:
+        sub.spines[side].set_visible(False)
+
     for p in out_paths:
         p.parent.mkdir(parents=True, exist_ok=True)
-        if p.suffix == ".svg":
-            qualia.save_figure(fig, p)
-        elif p.suffix == ".pdf":
-            fig.savefig(p, bbox_inches="tight")
-        else:
+        if p.suffix == ".png":
             fig.savefig(p, dpi=300, bbox_inches="tight")
+        else:
+            fig.savefig(p, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -216,7 +215,7 @@ def main() -> None:
         Path("paper/figs/fig0_teaser.png"),
         Path("outputs/figures/fig0_teaser.svg"),
     ])
-    print("Generated polished ZLab-style teaser figure in paper/figs/fig0_teaser.{pdf,png}", flush=True)
+    print("Generated teaser figure in paper/figs/fig0_teaser.{pdf,png}", flush=True)
 
 
 if __name__ == "__main__":

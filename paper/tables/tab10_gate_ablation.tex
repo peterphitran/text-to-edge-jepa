@@ -1,0 +1,30 @@
+\begin{table*}[t]
+\centering
+\caption{Is the degree gate needed? MRR with the component scores, calibration, validation edges and candidate sets held fixed (SBERT, 3 seeds, up to 3{,}000 test edges per seed; 500 random or 100 degree-matched negatives). Only the rule that combines the calibrated structure and text scores changes. Fixed $w$ uses one weight for every candidate, chosen on validation; the gate is \method's $w = d_u/(d_u+\tau_0)$; ``+ prior'' adds $\beta \log(1+d_u)$, an explicit popularity term, with $\beta$ chosen on validation. The last column ranks by degree alone (random / matched). The gate beats a fixed weight on all 20 graph, encoder and negative-set combinations (95\% paired bootstrap intervals exclude zero). A fixed weight with a popularity prior beats the gate in 2 of 20, both Spectral-PPR on dense WikiCS and BookHis with random negatives; adding the same prior to the gate beats it in 18 of 20 and ties in 2.}
+\label{tab:gate_ablation}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrrrrrc}
+\toprule
+ & & \multicolumn{5}{c}{500 random negatives} & \multicolumn{5}{c}{100 degree-matched negatives} & Degree only \\
+\cmidrule(lr){3-7}\cmidrule(lr){8-12}
+Dataset & Structure & Text & Fixed $w$ & + prior & Gate & + prior & Text & Fixed $w$ & + prior & Gate & + prior & (random / matched) \\
+\midrule
+Cora & SIGReg-JEPA & 0.341 & 0.357 & 0.366 & \textbf{0.397} & \textbf{0.397} & 0.518 & 0.557 & 0.575 & 0.595 & \textbf{0.596} & 0.076 / 0.095 \\
+ & Spectral-PPR & 0.341 & 0.359 & 0.367 & 0.402 & \textbf{0.404} & 0.518 & 0.548 & 0.567 & 0.590 & \textbf{0.592} &  \\
+\midrule
+CiteSeer & SIGReg-JEPA & 0.438 & 0.450 & 0.451 & \textbf{0.483} & 0.481 & 0.617 & 0.646 & 0.652 & 0.679 & \textbf{0.681} & 0.055 / 0.065 \\
+ & Spectral-PPR & 0.438 & 0.454 & 0.454 & 0.483 & \textbf{0.486} & 0.617 & 0.648 & 0.647 & 0.667 & \textbf{0.671} &  \\
+\midrule
+PubMed & SIGReg-JEPA & 0.382 & 0.436 & 0.452 & 0.472 & \textbf{0.474} & 0.570 & 0.603 & 0.606 & 0.610 & \textbf{0.620} & 0.078 / 0.043 \\
+ & Spectral-PPR & 0.382 & 0.420 & 0.456 & 0.477 & \textbf{0.483} & 0.570 & 0.611 & 0.617 & 0.618 & \textbf{0.626} &  \\
+\midrule
+WikiCS & SIGReg-JEPA & 0.233 & 0.443 & 0.453 & 0.456 & \textbf{0.457} & 0.377 & 0.542 & 0.548 & 0.563 & \textbf{0.567} & 0.086 / 0.052 \\
+ & Spectral-PPR & 0.233 & 0.419 & 0.497 & 0.466 & \textbf{0.506} & 0.377 & 0.588 & 0.601 & 0.599 & \textbf{0.602} &  \\
+\midrule
+BookHis & SIGReg-JEPA & 0.314 & 0.424 & 0.457 & 0.461 & \textbf{0.480} & 0.412 & 0.483 & 0.496 & 0.493 & \textbf{0.504} & 0.141 / 0.048 \\
+ & Spectral-PPR & 0.314 & 0.419 & 0.477 & 0.450 & \textbf{0.495} & 0.412 & 0.511 & 0.521 & 0.518 & \textbf{0.529} &  \\
+\bottomrule
+\end{tabular}}
+\end{table*}

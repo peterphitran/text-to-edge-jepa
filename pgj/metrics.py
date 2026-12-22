@@ -6,6 +6,9 @@ import numpy as np
 from sklearn.metrics import roc_auc_score
 
 
+TIE_ATOL = 1e-9
+
+
 def evaluate_link_ranking(
     pos_scores: np.ndarray,
     neg_scores: np.ndarray,
@@ -22,8 +25,11 @@ def evaluate_link_ranking(
     pos = np.asarray(pos_scores, dtype=np.float64)
     neg = np.asarray(neg_scores, dtype=np.float64)
 
-    greater = (neg > pos[:, None]).sum(axis=1)
-    equal = (neg == pos[:, None]).sum(axis=1)
+    # Scores that should tie can differ by ~1e-16 when positives and negatives are computed by
+    # different summation paths; count anything within TIE_ATOL as a tie.
+    diff = neg - pos[:, None]
+    greater = (diff > TIE_ATOL).sum(axis=1)
+    equal = (np.abs(diff) <= TIE_ATOL).sum(axis=1)
     ranks = 1.0 + greater + 0.5 * equal
 
     mrr = float(np.mean(1.0 / ranks))

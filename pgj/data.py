@@ -93,13 +93,21 @@ def make_cold_start_split(
     n_obs = int(round(num_nodes * obs_frac))
     n_val = int(round(num_nodes * val_frac))
 
-    obs_nodes = np.sort(perm[:n_obs])
-    val_nodes = np.sort(perm[n_obs : n_obs + n_val])
-    test_nodes = np.sort(perm[n_obs + n_val :])
-
     role = np.full(num_nodes, 2, dtype=np.int8)  # 0=obs, 1=val, 2=test
-    role[obs_nodes] = 0
-    role[val_nodes] = 1
+    role[perm[:n_obs]] = 0
+    role[perm[n_obs : n_obs + n_val]] = 1
+    return split_from_roles(undirected_edges, role)
+
+
+def split_from_roles(undirected_edges: np.ndarray, role: np.ndarray) -> ColdStartSplit:
+    """Strict cold-start split from a given node role (0 = observed, 1 = validation, 2 = test).
+
+    Validation and test nodes have zero edges in G_obs.
+    """
+    num_nodes = len(role)
+    obs_nodes = np.where(role == 0)[0]
+    val_nodes = np.where(role == 1)[0]
+    test_nodes = np.where(role == 2)[0]
 
     u = undirected_edges[:, 0]
     v = undirected_edges[:, 1]

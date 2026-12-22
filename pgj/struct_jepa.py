@@ -440,12 +440,16 @@ def train_matched_view_control(
     sigreg_weight: float = 0.15,
     lr: float = 1e-2,
     seed: int = 0,
+    uniform_reg: bool = False,
+    init_std: float = 0.5,
 ) -> np.ndarray:
     """Matched-architecture factorial control isolating view design from encoder capacity.
 
     arch:
       - "anon_gcn": 2-layer GCN over 7 anonymous topological features (log-deg + 6-step RWSE)
       - "emb_gcn":  2-layer GCN over learnable per-node embeddings (full node identifiability)
+      - "emb_table": learnable per-node embeddings with no message passing; under the bad view
+                     edge drop has no effect, so only feature masking corrupts the input
     view:
       - "bad":  two random edge-drop + feature-mask corruptions of the SAME node
       - "good": distinct linked nodes (u, v) sampled from geometric PPR walks on G_obs
@@ -462,6 +466,7 @@ def train_matched_view_control(
     col = np.concatenate([v_loc, u_loc])
     adj = sp.csr_matrix((np.ones(len(row), dtype=np.float32), (row, col)), shape=(n_obs, n_obs))
     deg = np.asarray(adj.sum(axis=1)).reshape(-1)
+    non_iso_t = torch.tensor(np.where(deg > 0)[0], dtype=torch.long)
 
     def _norm_adj(keep_mask: np.ndarray) -> torch.Tensor:
         ku = u_loc[keep_mask]
@@ -496,9 +501,14 @@ def train_matched_view_control(
         params = list(model.parameters())
         node_emb = None
     elif arch == "emb_gcn":
-        node_emb = nn.Parameter(torch.randn(n_obs, dim) * 0.5)
+        node_emb = nn.Parameter(torch.randn(n_obs, dim) * init_std)
         model = SimpleGCN(dim, 128, dim)
         params = [node_emb] + list(model.parameters())
+        x_fixed = None
+    elif arch == "emb_table":
+        node_emb = nn.Parameter(torch.randn(n_obs, dim) * init_std)
+        model = lambda x, a_sp: x  # noqa: E731
+        params = [node_emb]
         x_fixed = None
     else:
         raise ValueError(f"Unknown arch: {arch}")
@@ -531,7 +541,11 @@ def train_matched_view_control(
                 zu = z[torch.tensor(u_p, dtype=torch.long)]
                 zv = z[torch.tensor(v_p, dtype=torch.long)]
                 inv_loss = F.mse_loss(zu, zv)
-                reg_loss = 0.5 * (sigreg_loss(zu, num_slices=128) + sigreg_loss(zv, num_slices=128))
+                if uniform_reg:
+                    # SIGReg on uniformly sampled non-isolated nodes, as in train_sigreg_struct_jepa
+                    reg_loss = sigreg_loss(z[non_iso_t[torch.randint(0, len(non_iso_t), (n_pairs,))]], num_slices=128)
+                else:
+                    reg_loss = 0.5 * (sigreg_loss(zu, num_slices=128) + sigreg_loss(zv, num_slices=128))
             else:
                 raise ValueError(f"Unknown view: {view}")
 

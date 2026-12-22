@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\caption{Signed versus unsigned structure on WebKB with alignment and fusion held fixed (MRR, 5 seeds, 100 negatives; fused $\pm$ std, then structure-only). Rows change which spectral modes the encoder keeps and whether the link score uses the learned symmetric operator $P_S$; every row uses GCV-Ridge-Polar alignment and degree-adaptive fusion. Keeping modes by magnitude helps only together with $P_S$, as Theorem~\ref{thm:heterophily} predicts. Signed scoring raises mean fused MRR over the unsigned encoder on all three graphs, in 11 of 15 seed-level comparisons, but does not raise ROC-AUC consistently.}
+\label{tab:webkb_signed}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Wisconsin} & \multicolumn{2}{c}{Cornell} & \multicolumn{2}{c}{Texas} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Modes, link score & Fused & Struct. & Fused & Struct. & Fused & Struct. \\
+\midrule
+Text cosine & 0.121 & -- & 0.129 & -- & 0.104 & -- \\
+Largest $\lambda$, identity (unsigned) & 0.249 $\pm$ 0.073 & 0.239 & 0.189 $\pm$ 0.047 & 0.159 & 0.187 $\pm$ 0.017 & 0.185 \\
+Largest $\lambda$, $P_S$ & 0.260 $\pm$ 0.073 & 0.249 & 0.197 $\pm$ 0.058 & 0.181 & 0.217 $\pm$ 0.035 & 0.206 \\
+Largest $|\lambda|$, identity & 0.166 $\pm$ 0.033 & 0.151 & 0.130 $\pm$ 0.050 & 0.097 & 0.115 $\pm$ 0.026 & 0.091 \\
+Largest $|\lambda|$, $P_S$ (signed, \method) & 0.306 $\pm$ 0.107 & 0.263 & 0.226 $\pm$ 0.072 & 0.195 & 0.322 $\pm$ 0.086 & 0.249 \\
+\bottomrule
+\end{tabular}}
+\end{table}

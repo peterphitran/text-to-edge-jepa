@@ -1,0 +1,32 @@
+\begin{table*}[t]
+\centering
+\caption{Cold-start MRR by the observed degree $d_u$ of the existing endpoint (SBERT, SIGReg-JEPA, Table~\ref{tab:main_results} splits and 500 random negatives, 3 seeds pooled). Structure is the structure-only score and fused is degree-adaptive fusion with $\tau_0$ chosen on validation. The share row gives each bucket's fraction of test edges, and its Overall cell their number. Pure structure is near zero at $d_u = 0$ and beats text once $d_u$ reaches about 4 on Cora and CiteSeer, 8 on PubMed and 16 on WikiCS. With random negatives, fused scoring trails text in the low-degree buckets of every graph; Table~\ref{tab:degree_matched} traces this to mixing differently weighted candidates.}
+\label{tab:degree_breakdown}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+Dataset & Score & $d_u = 0$ & 1 & 2--3 & 4--7 & 8--15 & 16+ & Overall \\
+\midrule
+\multirow{4}{*}{Cora} & \textit{share of edges} & 10\% & 17\% & 33\% & 22\% & 9\% & 9\% & 3{,}268 \\
+ & Text & \textbf{0.452} & \textbf{0.370} & \textbf{0.370} & 0.335 & 0.305 & 0.109 & 0.342 \\
+ & Structure & 0.010 & 0.138 & 0.263 & 0.381 & 0.501 & 0.512 & 0.287 \\
+ & Fused & 0.443 & 0.337 & 0.353 & \textbf{0.398} & \textbf{0.514} & \textbf{0.528} & \textbf{0.399} \\
+\midrule
+\multirow{4}{*}{CiteSeer} & \textit{share of edges} & 21\% & 22\% & 27\% & 20\% & 9\% & 3\% & 2{,}730 \\
+ & Text & \textbf{0.548} & \textbf{0.481} & 0.459 & 0.345 & 0.295 & 0.160 & 0.438 \\
+ & Structure & 0.007 & 0.211 & 0.419 & 0.454 & \textbf{0.596} & 0.483 & 0.313 \\
+ & Fused & 0.537 & 0.447 & \textbf{0.462} & \textbf{0.459} & 0.578 & \textbf{0.586} & \textbf{0.487} \\
+\midrule
+\multirow{4}{*}{PubMed} & \textit{share of edges} & 13\% & 9\% & 11\% & 18\% & 26\% & 23\% & 9{,}000 \\
+ & Text & \textbf{0.444} & \textbf{0.446} & \textbf{0.418} & \textbf{0.391} & 0.367 & 0.317 & 0.382 \\
+ & Structure & 0.019 & 0.083 & 0.202 & 0.347 & \textbf{0.491} & 0.563 & 0.352 \\
+ & Fused & 0.413 & 0.390 & 0.370 & 0.380 & 0.455 & \textbf{0.599} & \textbf{0.455} \\
+\midrule
+\multirow{4}{*}{WikiCS} & \textit{share of edges} & 0.3\% & 0.8\% & 2\% & 4\% & 7\% & 86\% & 9{,}000 \\
+ & Text & \textbf{0.377} & \textbf{0.294} & \textbf{0.309} & \textbf{0.242} & \textbf{0.245} & 0.228 & 0.233 \\
+ & Structure & 0.006 & 0.013 & 0.041 & 0.030 & 0.071 & 0.496 & 0.432 \\
+ & Fused & 0.259 & 0.237 & 0.239 & 0.145 & 0.133 & \textbf{0.505} & \textbf{0.456} \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Random versus degree-matched negatives (MRR, random / matched; SBERT, SIGReg-JEPA, 100 negatives per test edge, so values exceed Table~\ref{tab:degree_breakdown}). Matched negatives are drawn from the at least 300 observed nodes whose observed degree is closest to $u$'s, excluding true neighbors. Popularity ranks candidates by observed degree. Matching removes most of the popularity signal; fused scoring stays above text on every graph.}
+\label{tab:degree_matched}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Dataset & Popularity & Text & Structure & Fused \\
+\midrule
+Cora & 0.150 / 0.095 & 0.526 / 0.518 & 0.469 / 0.456 & 0.593 / \textbf{0.595} \\
+CiteSeer & 0.132 / 0.064 & 0.648 / 0.618 & 0.488 / 0.436 & 0.700 / \textbf{0.679} \\
+PubMed & 0.194 / 0.043 & 0.595 / 0.570 & 0.522 / 0.409 & 0.670 / \textbf{0.610} \\
+WikiCS & 0.206 / 0.052 & 0.397 / 0.377 & 0.581 / 0.512 & 0.618 / \textbf{0.560} \\
+\bottomrule
+\end{tabular}}
+\end{table}

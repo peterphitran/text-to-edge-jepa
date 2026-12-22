@@ -87,7 +87,7 @@ def write_paper_tab1(rows: list[dict], out_path: Path) -> None:
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Cold-start New-to-Existing link prediction Mean Reciprocal Rank (3 seeds, 500 strict non-neighbor negatives per test edge, $k=128$). Across all 16 public Graph-COM configurations, PGJ v2 (uniform-node SIGReg and closed-form GCV-Ridge-Polar Stiefel alignment, zero manual whitening toggles) improves both pure and Bayesian MRR over PGJ v1 for both SIGReg-JEPA and Spectral-PPR (64/64 monotonic gains) and outperforms text cosine, supervised MLPs, and anonymous bad-view SSL on every row. Identical Text-Cosine scores across the v1 and v2 runners confirm identical splits and negative pools for Sup-MLP and BadView-SSL. $^{\\dagger}$Local-only Platonic-Wiki-BERT negative-control rows retain v1 alignment.}",
+        "\\caption{Cold-start link prediction MRR for new-to-existing links (3 seeds, 500 non-neighbor negatives per test edge, $k=128$). Structure is the structure-only score $\\langle P_S s_u, \\hat{s}_v \\rangle$; fused is degree-adaptive fusion with text cosine. The better fused score beats text cosine, the supervised MLP and same-node augmentation SSL (BadView-SSL) on every row, and each fused variant alone also beats text cosine on every row (smallest margin 0.045, CiteSeer SBERT), while structure-only scores trail text cosine on every public Cora and CiteSeer row and on PubMed SBERT. Sup-MLP and BadView-SSL come from an earlier run on the same splits; identical text cosine scores across the two runs confirm identical splits and negatives. $^{\\dagger}$Platonic-Wiki-BERT negative-control rows use the earlier, unregularized aligner.}",
         "\\label{tab:main_results}",
         "\\footnotesize",
         "\\renewcommand{\\arraystretch}{0.92}",
@@ -95,7 +95,7 @@ def write_paper_tab1(rows: list[dict], out_path: Path) -> None:
         "\\resizebox{\\textwidth}{!}{%",
         "\\begin{tabular}{llrrrrrr}",
         "\\toprule",
-        "Dataset & Text Encoder & Text-Cosine & Sup-MLP & BadView-SSL & SIGReg v2 (Pure) & SIGReg v2 (Bayes) & Spectral-PPR v2 (Pure / Bayes) \\\\",
+        "Dataset & Text encoder & Text cosine & Sup-MLP & BadView-SSL & SIGReg (structure) & SIGReg (fused) & Spectral-PPR (structure / fused) \\\\",
         "\\midrule",
     ]
 
@@ -140,7 +140,7 @@ def write_paper_tab2(rows: list[dict], out_path: Path) -> None:
     lines = [
         "\\begin{table}[t]",
         "\\centering",
-        "\\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar Stiefel alignment with symmetric signed operators and Bayesian degree fusion lifts WebKB MRR by 39\\% to 69\\% over v1, recovers Cornell ROC-AUC (0.615 in v1 to 0.819 for Signed+$P_S$ v2 and 0.835 for Bilevel+$P^\\star$ v2), and matches manual FastText whitening ROC-AUC on Amazon-ratings without dataset-specific tuning.}",
+        "\\caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar alignment with symmetric signed operators and degree-adaptive fusion lifts WebKB MRR by 39\\% to 69\\% over structure-only scoring in an earlier, unregularized version of the pipeline; alignment and scoring change together here, and gains between structure-only scores are 19\\% to 34\\% (Table~\\ref{tab:alignment_ablation}). It recovers Cornell ROC-AUC (0.615 in the earlier pipeline to 0.819 for signed $P_S$ and 0.835 for bilevel $P^\\star$) and reaches the ROC-AUC of manual FastText whitening on Amazon-ratings without dataset-specific tuning.}",
         "\\label{tab:heterophilic}",
         "\\footnotesize",
         "\\renewcommand{\\arraystretch}{0.92}",
@@ -148,7 +148,7 @@ def write_paper_tab2(rows: list[dict], out_path: Path) -> None:
         "\\resizebox{\\columnwidth}{!}{%",
         "\\begin{tabular}{llrr}",
         "\\toprule",
-        "Dataset (Hom.) & Method & MRR & ROC-AUC \\\\",
+        "Dataset (hom.) & Method & MRR & ROC-AUC \\\\",
         "\\midrule",
     ]
     webkb_meta = [
@@ -157,10 +157,10 @@ def write_paper_tab2(rows: list[dict], out_path: Path) -> None:
         ("WebKB-Texas", "Texas (0.11)"),
     ]
     webkb_methods = [
-        ("Text-Cosine", "Text-Cosine"),
-        ("Signed+P_S v1 [Pure]", "Signed + $P_S$ v1 (Pure)"),
-        ("Signed+P_S v2 (GCV-RP) [Bayes]", "Signed + $P_S$ v2 (Bayes)"),
-        ("Bilevel+P* v2 (Sym+GCV-RP) [Bayes]", "Bilevel + $P^\\star$ v2 (Bayes)"),
+        ("Text-Cosine", "Text cosine"),
+        ("Signed+P_S v1 [Pure]", "Signed + $P_S$, earlier (structure)"),
+        ("Signed+P_S v2 (GCV-RP) [Bayes]", "Signed + $P_S$ (fused)"),
+        ("Bilevel+P* v2 (Sym+GCV-RP) [Bayes]", "Bilevel + $P^\\star$ (fused)"),
     ]
     for ds, lbl in webkb_meta:
         sub = [_find(rows, dataset=ds, encoder="BoW-1703", method=m) for m, _ in webkb_methods]
@@ -174,10 +174,10 @@ def write_paper_tab2(rows: list[dict], out_path: Path) -> None:
         lines.append("\\midrule")
 
     ar_methods = [
-        ("Text-Cosine", "Text-Cosine"),
-        ("PPR v1 (Manual Whiten) [Bayes]", "PPR v1 Manual (Bayes)"),
-        ("PPR v2 (Auto GCV-RP) [Pure]", "PPR v2 Auto (Pure)"),
-        ("PPR v2 (Auto GCV-RP) [Bayes]", "PPR v2 Auto (Bayes)"),
+        ("Text-Cosine", "Text cosine"),
+        ("PPR v1 (Manual Whiten) [Bayes]", "PPR, earlier, manual whitening (fused)"),
+        ("PPR v2 (Auto GCV-RP) [Pure]", "PPR (structure)"),
+        ("PPR v2 (Auto GCV-RP) [Bayes]", "PPR (fused)"),
     ]
     sub_ar = [_find(rows, dataset="Amazon-ratings", encoder="FastText-300", method=m) for m, _ in ar_methods]
     best_mrr = max(r["mrr"] for r in sub_ar)
@@ -207,7 +207,7 @@ def write_paper_tab4_factorial(rows_s1: list[dict], out_path: Path) -> None:
     lines = [
         "\\begin{table}[t]",
         "\\centering",
-        "\\caption{Step-matched Architecture $\\times$ View factorial control (exact 480 optimizer steps per cell, 3 seeds, SBERT, pure $Q$ alignment). Learnable per-node embeddings (EmbGCN) raise BadView-SSL MRR by 4.2--4.6$\\times$, isolating an encoder-capacity confound; direct per-node GoodView SIGReg-JEPA still leads matched-capacity EmbGCN BadView by 1.5--1.8$\\times$ at 480 steps and 2.1$\\times$ at full convergence on WikiCS (0.432 vs.\\ 0.201).}",
+        "\\caption{Step-matched Architecture $\\times$ View factorial control (exact 480 optimizer steps per cell, 3 seeds, SBERT, pure $Q$ alignment). Learnable per-node embeddings (EmbGCN) raise BadView-SSL MRR by 4.2--4.6$\\times$, isolating an encoder-capacity confound. Direct per-node GoodView SIGReg-JEPA leads matched-capacity EmbGCN BadView by 1.5--1.8$\\times$ at 480 steps and 2.1$\\times$ at full convergence on WikiCS (0.432 vs.\\ 0.201), but this changes architecture and views together: within EmbGCN, good views do not consistently beat bad views, and there is no EmbTable + BadView cell.}",
         "\\label{tab:badview_factorial}",
         "\\footnotesize",
         "\\setlength{\\tabcolsep}{3.2pt}",
@@ -248,21 +248,21 @@ def write_paper_tab5_ablation(rows_s1: list[dict], out_path: Path) -> None:
     ]
     methods = [
         ("Unwhitened Stiefel [Pure]", "Unwhitened Stiefel"),
-        ("AutoShrink (Hard Cap) [Pure]", "AutoShrink (Hard PCA Cap)"),
+        ("AutoShrink (Hard Cap) [Pure]", "AutoShrink (hard PCA cap)"),
         ("GCV-Ridge (Soft) [Pure]", "GCV-Ridge (unprojected)"),
-        ("GCV-Ridge-Polar Stiefel [Pure]", "GCV-Ridge-Polar (PGJ v2)"),
+        ("GCV-Ridge-Polar Stiefel [Pure]", "GCV-Ridge-Polar (PGJ)"),
     ]
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Alignment-regularizer ablation (Pure $Q$ cold-start Mean Reciprocal Rank, zero manual whitening toggles; 5 seeds on WebKB, 3 seeds on Amazon-ratings, Cora SBERT, and WikiCS SBERT). Hard PCA truncation discards low-variance role keywords on WebKB, and unprojected GCV-Ridge degrades anisotropic FastText ranking on Amazon-ratings (0.181 vs.\\ 0.241); projecting the anchor-GCV ridge map onto the Stiefel manifold (GCV-Ridge-Polar) achieves the strongest overall pure alignment across all six benchmarks.}",
+        "\\caption{Alignment-regularizer ablation (structure-only cold-start MRR, zero manual whitening toggles; 5 seeds on WebKB, 3 seeds on Amazon-ratings, Cora SBERT, and WikiCS SBERT). Hard PCA truncation discards low-variance role keywords on WebKB, and unprojected GCV-Ridge degrades anisotropic FastText ranking on Amazon-ratings (0.181 vs.\\ 0.241). Projecting the anchor-GCV ridge map onto the Stiefel manifold (GCV-Ridge-Polar) avoids both failure modes: it is best on three of six benchmarks and within 0.011 of the best on the other three.}",
         "\\label{tab:alignment_ablation}",
         "\\footnotesize",
         "\\renewcommand{\\arraystretch}{0.92}",
         "\\setlength{\\tabcolsep}{5pt}",
         "\\begin{tabular}{lrrrrrr}",
         "\\toprule",
-        "Alignment Method (Pure $Q$) & Wisconsin & Cornell & Texas & Amazon & Cora & WikiCS \\\\",
+        "Alignment method (structure only) & Wisconsin & Cornell & Texas & Amazon & Cora & WikiCS \\\\",
         "\\midrule",
     ]
     grid: dict[tuple[str, str], float] = {}
@@ -293,7 +293,7 @@ async def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     write_paper_tab1(snap_v2["rows"], out_dir / "tab1_main.tex")
     write_paper_tab2(snap_v2["rows"], out_dir / "tab2_heterophilic.tex")
-    write_paper_tab4_factorial(snap_s1["rows"], out_dir / "tab4_badview_factorial.tex")
+    # Table 4 is written by scripts/run_init_scale_check.py from the fully matched control.
     write_paper_tab5_ablation(snap_s1["rows"], out_dir / "tab5_v2_ablation.tex")
     print(f"Synced verified PGJ v2 LaTeX tables in {out_dir}", flush=True)
 

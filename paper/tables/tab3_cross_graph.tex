@@ -1,20 +1,22 @@
 \begin{table}[t]
 \centering
-\caption{Zero-shot cross-graph Platonic hub transfer (3 seeds, $k=64$). Fitting one orthogonal projection $Q_{\mathrm{src}}$ purely on Source Graph A preserves 75.4\% to 98.7\% of in-domain Mean Reciprocal Rank on New-to-New cold-start links in disjoint Target Graph B.}
+\caption{Zero-shot cross-graph transfer on New-to-New links of the target graph (MRR, 3 seeds, $k=64$, 500 random negatives). Every projection is centered, projected to 64 dimensions and $\ell_2$-normalized the same way. PCA uses the top 64 principal directions of observed-node text (no edges); Random is a random 64-dimensional subspace (5 draws); $Q_{\mathrm{src}}$ and $Q_{\mathrm{tgt}}$ are the structure-fitted maps from the source and the target graph; Ret.\ is $Q_{\mathrm{src}}/Q_{\mathrm{tgt}}$. Text cosine, raw or centered, beats both structure-fitted maps on every pair, and $Q_{\mathrm{src}}$ is close to source-text PCA.}
 \label{tab:cross_graph}
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{2.5pt}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{llrrr}
+\begin{tabular}{llrrrrrrrr}
 \toprule
-Source to Target & Encoder & $Q_{\mathrm{tgt}}$ & $Q_{\mathrm{src}}$ & Retention \\
+ & & \multicolumn{2}{c}{Text cosine} & \multicolumn{2}{c}{PCA} & & & & \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Source to Target & Encoder & Raw & Centered & Target & Source & Random & $Q_{\mathrm{src}}$ & $Q_{\mathrm{tgt}}$ & Ret. \\
 \midrule
-Cora to CiteSeer & SBERT & 0.414 & 0.409 & 98.7\% \\
-CiteSeer to Cora & SBERT & 0.359 & 0.345 & 96.0\% \\
-WikiCS to Cora & SBERT & 0.359 & 0.298 & 83.0\% \\
-Cora to WikiCS & SBERT & 0.226 & 0.170 & 75.4\% \\
-Cora to CiteSeer & OpenAI emb-3 & 0.438 & 0.366 & 83.5\% \\
-WikiCS to Cora & OpenAI emb-3 & 0.364 & 0.338 & 92.8\% \\
+Cora to CiteSeer & SBERT & \textbf{0.466} & 0.451 & 0.432 & 0.408 & 0.368 & 0.409 & 0.413 & 99\% \\
+CiteSeer to Cora & SBERT & 0.394 & \textbf{0.396} & 0.363 & 0.342 & 0.317 & 0.345 & 0.359 & 96\% \\
+WikiCS to Cora & SBERT & 0.394 & \textbf{0.396} & 0.363 & 0.337 & 0.317 & 0.298 & 0.360 & 83\% \\
+Cora to WikiCS & SBERT & 0.224 & \textbf{0.231} & 0.215 & 0.169 & 0.172 & 0.171 & 0.226 & 76\% \\
+Cora to CiteSeer & OpenAI emb-3 & \textbf{0.470} & 0.464 & 0.415 & 0.364 & 0.327 & 0.364 & 0.440 & 83\% \\
+WikiCS to Cora & OpenAI emb-3 & \textbf{0.409} & 0.408 & 0.369 & 0.322 & 0.287 & 0.338 & 0.364 & 93\% \\
 \bottomrule
 \end{tabular}}
 \end{table}
