@@ -171,9 +171,9 @@ def make_teaser(out_paths: list[Path]) -> None:
           facecolor="#F4EFE6", textcolor=BLACK, fontsize=10.4)
     _arrow(ax, 2.50, 2.70, 2.95, 2.84)
     _arrow(ax, 4.95, 2.70, 4.50, 2.84)
-    ax.plot([0.80, 0.18, 0.18], [0.72, 0.72, 3.06], color=MUTED, linestyle="--", linewidth=1.0, zorder=2)
-    _arrow(ax, 0.18, 3.06, 1.53, 3.06, color=MUTED, lw=1.0)
-    ax.text(0.27, 2.60, "degree $d_u$", ha="left", va="center", fontsize=8.6, color=MUTED, rotation=90)
+    ax.plot([0.80, 0.18, 0.18], [0.72, 0.72, 3.06], color=BLACK, linestyle="--", linewidth=1.0, zorder=2)
+    _arrow(ax, 0.18, 3.06, 1.53, 3.06, color=BLACK, lw=1.0)
+    ax.text(0.27, 2.60, "degree $d_u$", ha="left", va="center", fontsize=8.6, color=BLACK, rotation=90)
 
     # Divider
     ax.plot([6.95, 6.95], [0.16, 3.44], color="#CCCCCC", linewidth=0.95, zorder=1)

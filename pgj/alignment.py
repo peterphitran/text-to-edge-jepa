@@ -413,6 +413,7 @@ def fit_gcv_ridge_aligner(
     anchor_local_idx: np.ndarray,
     polar: bool = True,
     link_op: np.ndarray | None = None,
+    effective_rank: bool = False,
 ) -> tuple[PlatonicAligner, dict[str, float]]:
     """Closed-form GCV-tuned Ridge / Ridge-Polar Stiefel alignment across all d dimensions.
 
@@ -490,9 +491,15 @@ def fit_gcv_ridge_aligner(
         ut_t = u_t.T @ t_anc  # [m, d]
         w_ridge = (y_proj.T * (1.0 / (sig2 + best_lam))[None, :]) @ ut_t  # [k, d]
 
+    polar_rank = k
     if polar:
-        u_w, _, vt_w = np.linalg.svd(w_ridge, full_matrices=False)
-        q = u_w @ vt_w
+        u_w, sv_w, vt_w = np.linalg.svd(w_ridge, full_matrices=False)
+        polar_rank = int(np.sum(sv_w > sv_w[0] * 1e-10)) if sv_w.size and sv_w[0] > 0 else 0
+        if effective_rank:
+            # keep only directions the anchors identify; the rest of a thin SVD is an arbitrary completion
+            q = u_w[:, :polar_rank] @ vt_w[:polar_rank]
+        else:
+            q = u_w @ vt_w
         al_mode = "stiefel"
     else:
         q = w_ridge
@@ -512,6 +519,9 @@ def fit_gcv_ridge_aligner(
         "lam_over_mean_sig2": best_lam / (mean_sig2 + 1e-12),
         "eff_df": best_df,
         "eff_df_frac": best_df / max(1, m),
+        "polar_rank": polar_rank,
+        "k": k,
+        "m": m,
     }
     return aligner, diag
 

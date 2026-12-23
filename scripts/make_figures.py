@@ -55,11 +55,6 @@ def load_main_data() -> tuple[dict, str]:
     return json.loads(Path("outputs/study_2x2_v1.json").read_text()), "fused_no"
 
 
-def sci(x: float) -> str:
-    mant, exp = f"{x:.1e}".split("e")
-    return f"{mant} \\times 10^{{{int(exp)}}}"
-
-
 def make_fig1_alignment_law(out_dir: Path) -> None:
     main_data, _ = load_main_data()
 
@@ -106,7 +101,7 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
 
     all_x_np = np.array(all_x)
     all_y_np = np.array(all_y)
-    r_p, p_p = pearsonr(all_x_np, all_y_np)
+    r_p, _ = pearsonr(all_x_np, all_y_np)
     rho_s, _ = spearmanr(all_x_np, all_y_np)
 
     slope, intercept = np.polyfit(all_x_np, all_y_np, 1)
@@ -115,7 +110,7 @@ def make_fig1_alignment_law(out_dir: Path) -> None:
 
     ax.text(
         0.04, 0.94,
-        f"Pearson $r = {r_p:.3f}$\nSpearman $\\rho = {rho_s:.3f}$\n$p = {sci(p_p)}$ ($n = {len(all_x)}$)",
+        f"Pearson $r = {r_p:.3f}$\nSpearman $\\rho = {rho_s:.3f}$\n$n = {len(all_x)}$ (descriptive)",
         transform=ax.transAxes,
         va="top",
         ha="left",
@@ -178,7 +173,8 @@ def make_fig2_theory(out_dir: Path) -> None:
     lam_k = r2b["lambda_k"]
 
     ax.plot(betas, rho_good, color=PALETTE["green"], linewidth=2.1, linestyle="-", label="Good-View Structural JEPA")
-    ax.step(betas, rho_bad, where="pre", color=PALETTE["vermilion"], linewidth=2.1, linestyle="-", label="Bad-View Augmentation SSL")
+    # Plot the measured grid points; a step plot would place the drop at the wrong beta
+    ax.plot(betas, rho_bad, color=PALETTE["vermilion"], linewidth=2.1, linestyle="-", marker="o", markersize=3.5, label="Bad-View Augmentation SSL")
     ax.axvline(lam_k, color=PALETTE["slate"], linestyle=":", linewidth=1.5, label=f"Threshold $\\beta = \\lambda_k = {lam_k:.3f}$")
     ax.set_xlabel("Augmentation Nuisance Retention ($\\beta$)")
     ax.set_ylabel("World-Explained Fraction ($\\rho$)")
@@ -267,7 +263,7 @@ def make_fig3_anchor_scaling(out_dir: Path, p2_path: Path | None = None) -> None
     ax.set_xticklabels(x_ticks)
     ax.set_xlabel("Number of Paired Anchor Nodes ($m$)")
     ax.set_ylabel("Cold-Start New-to-Existing ROC-AUC")
-    ax.set_title("(b) Symmetry Breaking: 16 Anchors Lock In Rotation $Q$")
+    ax.set_title("(b) Symmetry Breaking with 16 Anchors")
     ax.set_ylim(0.42, 0.98)
     ax.set_yticks([0.5, 0.6, 0.7, 0.8, 0.9])
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2, frameon=False, fontsize=8.4)

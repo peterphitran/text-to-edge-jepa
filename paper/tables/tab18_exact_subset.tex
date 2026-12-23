@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Degree gate minus fixed weight, all on the same test edges: those whose existing endpoint has at least 100 observed non-neighbors of exactly its degree (coverage). Mean over 3 seeds; \textsuperscript{+} and \textsuperscript{$-$} mark 95\% whole-query bootstrap intervals above or below zero, other differences are inconclusive. Median $d_u$: on the eligible edges / on all test edges.}
+\label{tab:exact_subset}
+\begin{tabular}{llcccccc}
+\toprule
+Graph & Encoder & Coverage & Median $d_u$ & Random & Matched & Exact & Full \\
+\midrule
+Cora & SIGReg-JEPA & 71\% & 2 / 3 & +0.020\textsuperscript{+} & +0.023\textsuperscript{+} & $-$0.003 & +0.015\textsuperscript{+} \\
+ & Spectral-PPR &  &  & +0.005 & +0.016\textsuperscript{+} & +0.003 & $-$0.002 \\
+CiteSeer & SIGReg-JEPA & 74\% & 1 / 2 & +0.004 & +0.006\textsuperscript{+} & +0.002 & +0.004 \\
+ & Spectral-PPR &  &  & +0.015\textsuperscript{+} & +0.001 & 0.000 & +0.009\textsuperscript{+} \\
+PubMed & SIGReg-JEPA & 70\% & 4 / 7 & $-$0.004 & $-$0.001 & $-$0.002 & $-$0.013\textsuperscript{$-$} \\
+ & Spectral-PPR &  &  & +0.024\textsuperscript{+} & +0.001 & $-$0.001 & $-$0.008\textsuperscript{$-$} \\
+WikiCS & SIGReg-JEPA & 12\% & 6 / 64 & +0.055\textsuperscript{+} & +0.062\textsuperscript{+} & +0.061\textsuperscript{+} & +0.023\textsuperscript{+} \\
+ & Spectral-PPR &  &  & +0.015\textsuperscript{+} & +0.046\textsuperscript{+} & +0.037\textsuperscript{+} & 0.000 \\
+BookHis & SIGReg-JEPA & 44\% & 7 / 30 & $-$0.007 & +0.004 & +0.004 & +0.001 \\
+ & Spectral-PPR &  &  & +0.017\textsuperscript{+} & +0.011\textsuperscript{+} & +0.008\textsuperscript{+} & +0.006\textsuperscript{+} \\
+\bottomrule
+\end{tabular}
+\end{table}

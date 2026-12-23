@@ -3,7 +3,6 @@
 \caption{Cold-start link prediction MRR for new-to-existing links (3 seeds, 500 non-neighbor negatives per test edge, $k=128$). Structure is the structure-only score $\langle P_S s_u, \hat{s}_v \rangle$; fused is degree-adaptive fusion with text cosine. The better fused score beats text cosine, the supervised MLP and same-node augmentation SSL (BadView-SSL) on every row, and each fused variant alone also beats text cosine on every row (smallest margin 0.045, CiteSeer SBERT), while structure-only scores trail text cosine on every public Cora and CiteSeer row and on PubMed SBERT. Sup-MLP and BadView-SSL come from an earlier run on the same splits; identical text cosine scores across the two runs confirm identical splits and negatives. $^{\dagger}$Platonic-Wiki-BERT negative-control rows use the earlier, unregularized aligner.}
 \label{tab:main_results}
 \footnotesize
-\renewcommand{\arraystretch}{0.92}
 \setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrrrr}

@@ -2,6 +2,7 @@
 (3 splits per graph; on arXiv, PGJ and the two-tower were timed in the baseline runs)."""
 
 import json
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,11 @@ ROOT = Path(__file__).resolve().parent.parent
 GRAPHS = [("cora/sbert", "Cora", 2708), ("citeseer/sbert", "CiteSeer", 3186), ("pubmed/sbert", "PubMed", 19717),
           ("wikics/sbert", "WikiCS", 11701), ("bookhis/sbert", "BookHis", 41551), ("arxiv/sbert", "arXiv", 169343)]
 
+
+
+def half_up(x: float, dec: int) -> float:
+    """Round half away from zero, as the text quotes these times."""
+    return float(Decimal(repr(float(x))).quantize(Decimal(1).scaleb(-dec), rounding=ROUND_HALF_UP))
 
 def params(n: int) -> str:
     return f"{n / 1e6:.2f}M" if n >= 1e6 else f"{round(n / 1e3)}K"
@@ -27,7 +33,10 @@ def main() -> None:
 
     def cell(key: str, field: str) -> str:
         x = np.array([r[field] for r in runs(key, field)])
-        return f"{x.mean():.1f} $\\pm$ {x.std():.1f}"
+        # Keep about three significant figures: whole seconds from 100 s up
+        dec = 0 if x.mean() >= 100 else 1
+        sd_dec = dec if half_up(x.std(), dec) > 0 else 1
+        return f"{half_up(x.mean(), dec):,.{dec}f} $\\pm$ {half_up(x.std(), sd_dec):,.{sd_dec}f}".replace(",", "{,}")
 
     def row(label: str, field: str) -> str:
         return label + " & " + " & ".join(cell(k, field) for k, _, _ in GRAPHS) + " \\\\"
@@ -45,7 +54,7 @@ def main() -> None:
         "selected; the search trains all 8. DEAL and LEAP retrain the setting their comparisons chose on validation (Tables~\\ref{tab:deal} "
         "and~\\ref{tab:leap}); DEAL trains a fixed number of epochs and its search covers 8 settings. LEAP stops 1{,}000 epochs after its best "
         "validation checkpoint (at most 10{,}000); we time only its chosen setting, and its search covers 12. "
-        "arXiv uses the chronological split of Table~\\ref{tab:chrono}. SIGReg-JEPA trains longer on PubMed and BookHis, as in Table~\\ref{tab:main_results}. "
+        "arXiv uses the 2017 cutoff of the chronological split (Table~\\ref{tab:chrono3}). SIGReg-JEPA trains longer on PubMed and BookHis, as in Table~\\ref{tab:main_results}. "
         "Parameters count learned weights; Spectral-PPR has none. Observed-edge counts vary slightly across splits; we show the mean.}\n"
         "\\label{tab:cost}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
         "\\begin{tabular}{l" + "r" * len(GRAPHS) + "}\n\\toprule\n"

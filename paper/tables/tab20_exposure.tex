@@ -1,0 +1,41 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Who gets shown under full ranking, by the candidate's observed degree $d_u$ (\method{} Spectral-PPR, mean over 3 seeds). Top-100 share: fraction of each new node's top 100 slots given to candidates in the bucket. Recall@100: fraction of the true neighbors in the bucket that reach a new node's top 100. Catalog: share of observed nodes in the bucket.}
+\label{tab:exposure}
+\begin{tabular}{llcccccc}
+\toprule
+Graph & & $d_u = 0$ & $d_u = 1$ & $d_u = 2$--$3$ & $d_u = 4$--$7$ & $d_u = 8$--$15$ & $d_u = 16+$ \\
+\midrule
+PubMed & catalog & 0.15 & 0.42 & 0.20 & 0.11 & 0.08 & 0.03 \\
+ & top-100, Text & 0.14 & 0.39 & 0.21 & 0.11 & 0.09 & 0.05 \\
+ & top-100, Text + prior & 0.03 & 0.17 & 0.16 & 0.16 & 0.23 & 0.24 \\
+ & top-100, Fixed $w$ & 0.04 & 0.37 & 0.24 & 0.15 & 0.13 & 0.08 \\
+ & top-100, Gate & 0.12 & 0.26 & 0.17 & 0.14 & 0.17 & 0.13 \\
+ & Recall@100, Text & 0.55 & 0.54 & 0.52 & 0.46 & 0.46 & 0.39 \\
+ & Recall@100, Text + prior & 0.32 & 0.42 & 0.47 & 0.51 & 0.61 & 0.67 \\
+ & Recall@100, Fixed $w$ & 0.28 & 0.54 & 0.58 & 0.57 & 0.59 & 0.54 \\
+ & Recall@100, Gate & 0.50 & 0.49 & 0.53 & 0.56 & 0.65 & 0.67 \\
+\midrule
+WikiCS & catalog & 0.06 & 0.09 & 0.16 & 0.18 & 0.14 & 0.38 \\
+ & top-100, Text & 0.02 & 0.05 & 0.10 & 0.16 & 0.15 & 0.51 \\
+ & top-100, Text + prior & 0.00 & 0.00 & 0.01 & 0.03 & 0.05 & 0.90 \\
+ & top-100, Fixed $w$ & 0.00 & 0.02 & 0.08 & 0.16 & 0.16 & 0.58 \\
+ & top-100, Gate & 0.02 & 0.02 & 0.04 & 0.10 & 0.14 & 0.67 \\
+ & Recall@100, Text & 0.30 & 0.26 & 0.26 & 0.27 & 0.28 & 0.29 \\
+ & Recall@100, Text + prior & 0.12 & 0.10 & 0.12 & 0.14 & 0.20 & 0.40 \\
+ & Recall@100, Fixed $w$ & 0.02 & 0.09 & 0.16 & 0.26 & 0.35 & 0.52 \\
+ & Recall@100, Gate & 0.26 & 0.18 & 0.19 & 0.24 & 0.35 & 0.56 \\
+\midrule
+arXiv 2017 & catalog & 0.04 & 0.17 & 0.25 & 0.25 & 0.18 & 0.12 \\
+ & top-100, Text & 0.02 & 0.06 & 0.11 & 0.17 & 0.24 & 0.39 \\
+ & top-100, Text + prior & 0.00 & 0.01 & 0.03 & 0.07 & 0.15 & 0.74 \\
+ & top-100, Fixed $w$ & 0.00 & 0.02 & 0.07 & 0.18 & 0.29 & 0.44 \\
+ & top-100, Gate & 0.02 & 0.06 & 0.09 & 0.14 & 0.20 & 0.49 \\
+ & Recall@100, Text & 0.46 & 0.46 & 0.43 & 0.47 & 0.48 & 0.33 \\
+ & Recall@100, Text + prior & 0.15 & 0.24 & 0.26 & 0.35 & 0.41 & 0.54 \\
+ & Recall@100, Fixed $w$ & 0.14 & 0.30 & 0.35 & 0.46 & 0.50 & 0.36 \\
+ & Recall@100, Gate & 0.44 & 0.43 & 0.41 & 0.45 & 0.46 & 0.43 \\
+\bottomrule
+\end{tabular}
+\end{table}

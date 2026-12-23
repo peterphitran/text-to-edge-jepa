@@ -1,6 +1,6 @@
 # Platonic Graph Alignment with JEPAs (`pgj`)
 
-Code and theory notes for **Platonic Graph Alignment with Joint-Embedding Predictive Architectures for Cold-Start Inductive Link Prediction**.
+Code and theory notes for **How Much to Trust Topology: Degree-Adaptive Fusion for Cold-Start Link Prediction with Text**.
 
 Preprint: [Zenodo (DOI: 10.5281/zenodo.25229679)](https://doi.org/10.5281/zenodo.25229679)
 
@@ -30,7 +30,7 @@ uv run python scripts/plot_full_table1_summary.py
 
 ```bibtex
 @misc{tran2026platonicgraphjepa,
-  title     = {Platonic Graph Alignment with Joint-Embedding Predictive Architectures for Cold-Start Inductive Link Prediction},
+  title     = {How Much to Trust Topology: Degree-Adaptive Fusion for Cold-Start Link Prediction with Text},
   author    = {Tran, Peter},
   year      = {2026},
   month     = dec,

@@ -3,7 +3,6 @@
 \caption{Cold-start New-to-Existing Mean Reciprocal Rank (MRR) and ROC-AUC on real heterophilic graphs (5 seeds, 100 negatives on WebKB; 3 seeds, 500 negatives, $k=256$ on Amazon-ratings). GCV-Ridge-Polar alignment with symmetric signed operators and degree-adaptive fusion lifts WebKB MRR by 39\% to 69\% over structure-only scoring in an earlier, unregularized version of the pipeline; alignment and scoring change together here, and gains between structure-only scores are 19\% to 34\% (Table~\ref{tab:alignment_ablation}). It recovers Cornell ROC-AUC (0.615 in the earlier pipeline to 0.819 for signed $P_S$ and 0.835 for bilevel $P^\star$) and reaches the ROC-AUC of manual FastText whitening on Amazon-ratings without dataset-specific tuning.}
 \label{tab:heterophilic}
 \footnotesize
-\renewcommand{\arraystretch}{0.92}
 \setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{llrr}
