@@ -1,50 +1,50 @@
 \begin{table*}[t]
 \centering
 \small
-\caption{Chronological ogbn-arxiv, full-ranking MRR: papers up to the cutoff year are observed, the next year's papers are validation nodes and later papers are test nodes. Same pipeline, rules and grids as Table~\ref{tab:consolidated} for every structural score.}
+\caption{ogbn-arxiv, full-ranking MRR. Year columns: papers up to the cutoff year are observed, the next year's papers are validation nodes and later papers are test nodes. Random: the same graph and the same number of observed, validation and test papers as the 2017 cutoff, assigned at random. Same pipeline, rules and grids as Table~\ref{tab:consolidated} for every structural score; markers as there.}
 \label{tab:chrono3}
-\begin{tabular}{llccc}
+\begin{tabular}{llcccc}
 \toprule
-Structural score & Rule & 2015 & 2016 & 2017 \\
+Structural score & Rule & 2015 & 2016 & 2017 & random \\
 \midrule
-None & text cosine & 0.102 & 0.091 & 0.081 \\
- & text + prior & 0.146 & 0.130 & 0.119 \\
+None & text cosine & 0.102 & 0.091 & 0.081 & 0.094 \\
+ & text + prior & 0.146 & 0.130 & 0.119 & 0.122 \\
 \midrule
-\method{} (SIGReg-JEPA) & alone & 0.028 & 0.028 & 0.034 \\
- & fixed $w$ & 0.106\,$\pm$\,0.003 & 0.099\,$\pm$\,0.004 & 0.090\,$\pm$\,0.003 \\
- & fixed $w$ + prior & 0.145 & 0.132 & 0.120 \\
- & gate & 0.121\,$\pm$\,0.004\textsuperscript{+} & 0.115\,$\pm$\,0.009\textsuperscript{+} & 0.105\,$\pm$\,0.001\textsuperscript{+} \\
- & gate + prior & 0.131\,$\pm$\,0.006 & 0.119\,$\pm$\,0.005 & 0.109\,$\pm$\,0.004 \\
+\method{} (SIGReg-JEPA) & alone & 0.029 & 0.030 & 0.031 & 0.039 \\
+ & fixed $w$ & 0.106\,$\pm$\,0.003 & 0.099\,$\pm$\,0.002 & 0.087\,$\pm$\,0.005 & 0.100\,$\pm$\,0.004 \\
+ & fixed $w$ + prior & 0.144 & 0.130 & 0.121 & 0.120 \\
+ & gate & 0.127\,$\pm$\,0.006\textsuperscript{+} & 0.115\,$\pm$\,0.008\textsuperscript{+} & 0.104\,$\pm$\,0.002\textsuperscript{+} & 0.116\,$\pm$\,0.002\textsuperscript{+} \\
+ & gate + prior & 0.131\,$\pm$\,0.005 & 0.121\,$\pm$\,0.004 & 0.109\,$\pm$\,0.005 & 0.112\,$\pm$\,0.006 \\
 \midrule
-\method{} (Spectral-PPR) & alone & 0.016 & 0.013 & 0.012 \\
- & fixed $w$ & 0.103\,$\pm$\,0.002 & 0.093\,$\pm$\,0.003 & 0.081\,$\pm$\,0.003 \\
- & fixed $w$ + prior & 0.146 & 0.131 & 0.119 \\
- & gate & 0.125\,$\pm$\,0.001\textsuperscript{+} & 0.110\,$\pm$\,0.006\textsuperscript{+} & 0.088\,$\pm$\,0.004\textsuperscript{+} \\
- & gate + prior & 0.129\,$\pm$\,0.005 & 0.118\,$\pm$\,0.005 & 0.114\,$\pm$\,0.004 \\
+\method{} (Spectral-PPR) & alone & 0.016 & 0.013 & 0.012 & 0.018 \\
+ & fixed $w$ & 0.103\,$\pm$\,0.002 & 0.093\,$\pm$\,0.003 & 0.081\,$\pm$\,0.003 & 0.092\,$\pm$\,0.004 \\
+ & fixed $w$ + prior & 0.146 & 0.131 & 0.119 & 0.121 \\
+ & gate & 0.125\,$\pm$\,0.001\textsuperscript{+} & 0.110\,$\pm$\,0.006\textsuperscript{+} & 0.088\,$\pm$\,0.004\textsuperscript{+} & 0.099\,$\pm$\,0.006\textsuperscript{+} \\
+ & gate + prior & 0.129\,$\pm$\,0.005 & 0.118\,$\pm$\,0.005 & 0.114\,$\pm$\,0.005 & 0.121\,$\pm$\,0.006 \\
 \midrule
-Two-tower & alone & 0.084 & 0.075 & 0.069 \\
- & fixed $w$ & 0.103\,$\pm$\,0.003 & 0.090\,$\pm$\,0.002 & 0.082\,$\pm$\,0.003 \\
- & fixed $w$ + prior & \textbf{0.153} & \textbf{0.141} & 0.128 \\
- & gate & 0.105\,$\pm$\,0.008 & 0.084\,$\pm$\,0.003\textsuperscript{$-$} & 0.060\,$\pm$\,0.005\textsuperscript{$-$} \\
- & gate + prior & 0.141\,$\pm$\,0.004 & 0.133\,$\pm$\,0.008 & 0.121\,$\pm$\,0.002 \\
+Two-tower & alone & 0.083 & 0.076 & 0.069 & 0.082 \\
+ & fixed $w$ & 0.103\,$\pm$\,0.003 & 0.093\,$\pm$\,0.003 & 0.081\,$\pm$\,0.005 & 0.095\,$\pm$\,0.004 \\
+ & fixed $w$ + prior & \textbf{0.154} & 0.141 & 0.126 & \textbf{0.139} \\
+ & gate & 0.098\,$\pm$\,0.010\textsuperscript{$-$} & 0.086\,$\pm$\,0.002\textsuperscript{$-$} & 0.061\,$\pm$\,0.006\textsuperscript{$-$} & 0.055\,$\pm$\,0.001\textsuperscript{$-$} \\
+ & gate + prior & 0.143\,$\pm$\,0.004 & 0.135\,$\pm$\,0.007 & 0.120\,$\pm$\,0.001 & 0.123\,$\pm$\,0.002 \\
 \midrule
-DEAL cross score & alone & 0.123 & 0.112 & 0.110 \\
- & fixed $w$ & 0.135\,$\pm$\,0.002 & 0.124\,$\pm$\,0.006 & 0.116\,$\pm$\,0.004 \\
- & fixed $w$ + prior & \textbf{0.153} & \textbf{0.141} & \textbf{0.131} \\
- & gate & 0.145\,$\pm$\,0.001\textsuperscript{+} & 0.129\,$\pm$\,0.011\textsuperscript{+} & 0.127\,$\pm$\,0.003\textsuperscript{+} \\
- & gate + prior & 0.143\,$\pm$\,0.002 & 0.128\,$\pm$\,0.010 & 0.124\,$\pm$\,0.003 \\
+DEAL cross score & alone & 0.124 & 0.113 & 0.107 & 0.118 \\
+ & fixed $w$ & 0.136\,$\pm$\,0.001 & 0.121\,$\pm$\,0.003 & 0.114\,$\pm$\,0.003 & 0.125\,$\pm$\,0.006 \\
+ & fixed $w$ + prior & \textbf{0.154} & \textbf{0.142} & \textbf{0.132} & 0.134 \\
+ & gate & 0.144\,$\pm$\,0.004\textsuperscript{+} & 0.126\,$\pm$\,0.007\textsuperscript{+} & 0.124\,$\pm$\,0.005\textsuperscript{+} & 0.128\,$\pm$\,0.005\textsuperscript{+} \\
+ & gate + prior & 0.143\,$\pm$\,0.004 & 0.128\,$\pm$\,0.009 & 0.124\,$\pm$\,0.004 & 0.130\,$\pm$\,0.006 \\
 \midrule
-DEAL own score & alone & 0.123 & 0.112 & 0.110 \\
- & fixed $w$ & 0.135\,$\pm$\,0.002 & 0.124\,$\pm$\,0.006 & 0.116\,$\pm$\,0.004 \\
- & fixed $w$ + prior & \textbf{0.153} & \textbf{0.141} & \textbf{0.131} \\
- & gate & 0.145\,$\pm$\,0.001\textsuperscript{+} & 0.129\,$\pm$\,0.011\textsuperscript{+} & 0.127\,$\pm$\,0.003\textsuperscript{+} \\
- & gate + prior & 0.143\,$\pm$\,0.002 & 0.128\,$\pm$\,0.010 & 0.124\,$\pm$\,0.003 \\
+DEAL own score & alone & 0.124 & 0.113 & 0.107 & 0.117 \\
+ & fixed $w$ & 0.136\,$\pm$\,0.001 & 0.121\,$\pm$\,0.003 & 0.114\,$\pm$\,0.003 & 0.122\,$\pm$\,0.006 \\
+ & fixed $w$ + prior & \textbf{0.154} & \textbf{0.142} & \textbf{0.132} & 0.133 \\
+ & gate & 0.144\,$\pm$\,0.004\textsuperscript{+} & 0.126\,$\pm$\,0.007\textsuperscript{+} & 0.124\,$\pm$\,0.005\textsuperscript{+} & 0.127\,$\pm$\,0.007\textsuperscript{+} \\
+ & gate + prior & 0.143\,$\pm$\,0.004 & 0.128\,$\pm$\,0.009 & 0.124\,$\pm$\,0.004 & 0.129\,$\pm$\,0.006 \\
 \midrule
-LEAP & alone & 0.059 & 0.060 & 0.056 \\
- & fixed $w$ & 0.110\,$\pm$\,0.005 & 0.093\,$\pm$\,0.003 & 0.078\,$\pm$\,0.001 \\
- & fixed $w$ + prior & 0.130 & 0.103 & 0.098 \\
- & gate & 0.082\,$\pm$\,0.004\textsuperscript{$-$} & 0.071\,$\pm$\,0.003\textsuperscript{$-$} & 0.060\,$\pm$\,0.001\textsuperscript{$-$} \\
- & gate + prior & 0.093\,$\pm$\,0.005 & 0.074\,$\pm$\,0.005 & 0.059\,$\pm$\,0.001 \\
+LEAP & alone & 0.058 & 0.061 & 0.057 & 0.038 \\
+ & fixed $w$ & 0.104\,$\pm$\,0.007 & 0.089\,$\pm$\,0.001 & 0.079\,$\pm$\,0.006 & 0.071\,$\pm$\,0.005 \\
+ & fixed $w$ + prior & 0.132 & 0.109 & 0.094 & 0.087 \\
+ & gate & 0.080\,$\pm$\,0.003\textsuperscript{$-$} & 0.072\,$\pm$\,0.002\textsuperscript{$-$} & 0.062\,$\pm$\,0.003\textsuperscript{$-$} & 0.045\,$\pm$\,0.003\textsuperscript{$-$} \\
+ & gate + prior & 0.090\,$\pm$\,0.002 & 0.075\,$\pm$\,0.004 & 0.061\,$\pm$\,0.003 & 0.044\,$\pm$\,0.003 \\
 \bottomrule
 \end{tabular}
 \end{table*}
