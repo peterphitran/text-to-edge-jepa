@@ -3,6 +3,7 @@
 \small
 \caption{What degree dependence adds, on the five random-split graphs and six structural scores (30 cases). Every rule fuses the same calibrated structure and text z-scores and is fit on the same validation edges. The reference is a logistic regression on the two scores (a fixed weight fit by log loss); the rows add a degree-dependent intercept (offset), degree-dependent score coefficients (slopes), or both, as linear terms in $\log(1+d_u)$ or one per degree bucket. Bucket-centered gate: the gate after removing each degree bucket's mean structure and text score on random validation pairs. $\Delta$: mean MRR difference from the reference; W/I/L: cases where the 95\% whole-query bootstrap interval of the pooled difference is above zero, includes zero (inconclusive), or is below zero.}
 \label{tab:decomposition}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrcrc}
 \toprule
  & \multicolumn{2}{c}{Full ranking} & \multicolumn{2}{c}{Degree-matched} \\
@@ -19,4 +20,5 @@ Degree gate & +0.019 & 24/3/3 & +0.012 & 27/2/1 \\
 Degree gate, bucket-centered & +0.017 & 21/5/4 & +0.011 & 26/3/1 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}

@@ -1,8 +1,9 @@
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \small
 \caption{Degree gate minus fixed weight, all on the same test edges: those whose existing endpoint has at least 100 observed non-neighbors of exactly its degree (coverage). Mean over 10 seeds; \textsuperscript{+} and \textsuperscript{$-$} mark 95\% whole-query bootstrap intervals above or below zero, other differences are inconclusive. Median $d_u$: on the eligible edges / on all test edges.}
 \label{tab:exact_subset}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{llcccccc}
 \toprule
 Graph & Encoder & Coverage & Median $d_u$ & Random & Matched & Exact & Full \\
@@ -19,4 +20,5 @@ BookHis & SIGReg-JEPA & 44\% & 7 / 31 & $-$0.004 & +0.008\textsuperscript{+} & +
  & Spectral-PPR &  &  & +0.018\textsuperscript{+} & +0.006\textsuperscript{+} & +0.004\textsuperscript{+} & +0.008\textsuperscript{+} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{adjustbox}
+\end{table*}

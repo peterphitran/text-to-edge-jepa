@@ -339,7 +339,23 @@ def main() -> None:
                      "distance between the two mapped texts; regularized: the same with Spectral-PPR's degree-regularized adjacency. Spectral-PPR, "
                      "MLP map: \\method{}'s candidate embedding with the new node's text mapped by an MLP instead of the ridge-polar map. Markers as in "
                      "Table~\\ref{tab:consolidated}.", "tab:sparc", SPARC_SCORERS)
+    fit_tables()
     print("wrote", [p.name for p in sorted(OUT.glob("tab1[6-9]*.tex")) + sorted(OUT.glob("tab2[0-5]*.tex"))])
+
+
+WIDE = ("tab18_exact_subset.tex", "tab20_exposure.tex")  # too many columns for one text column
+
+
+def fit_tables() -> None:
+    """Shrink every generated tabular that is wider than its float, and give the widest one-column tables the full page."""
+    for p in sorted(OUT.glob("tab1[6-9]*.tex")) + sorted(OUT.glob("tab2[0-5]*.tex")):
+        t = p.read_text()
+        if "adjustbox" not in t:
+            t = t.replace("\\begin{tabular}", "\\begin{adjustbox}{max width=\\linewidth}\n\\begin{tabular}")
+            t = t.replace("\\end{tabular}", "\\end{tabular}\n\\end{adjustbox}")
+        if p.name in WIDE:
+            t = t.replace("\\begin{table}[t]", "\\begin{table*}[t]").replace("\\end{table}\n", "\\end{table*}\n")
+        p.write_text(t)
 
 
 if __name__ == "__main__":

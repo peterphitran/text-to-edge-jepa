@@ -3,6 +3,7 @@
 \small
 \caption{ogbn-arxiv, full-ranking MRR. Year columns: papers up to the cutoff year are observed, the next year's papers are validation nodes and later papers are test nodes. Random: the same graph and the same number of observed, validation and test papers as the 2017 cutoff, assigned at random. Same pipeline, rules and grids as Table~\ref{tab:consolidated} for every structural score; markers as there.}
 \label{tab:chrono3}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{llcccc}
 \toprule
 Structural score & Rule & 2015 & 2016 & 2017 & random \\
@@ -47,4 +48,5 @@ LEAP & alone & 0.058 & 0.061 & 0.057 & 0.038 \\
  & gate + prior & 0.090\,$\pm$\,0.002 & 0.075\,$\pm$\,0.004 & 0.061\,$\pm$\,0.003 & 0.044\,$\pm$\,0.003 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}

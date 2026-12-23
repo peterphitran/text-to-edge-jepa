@@ -3,6 +3,7 @@
 \small
 \caption{Calibrated structure score by the candidate's observed degree $d_u$, on validation edges (mean over 10 seeds): mean for true links / mean for random non-neighbors (standard deviation of the non-neighbors). Every score is z-scored once over all random pairs, so a bucket whose non-neighbors sit above zero or spread wider than 1 is ranked higher by any rule that raises structure's weight there.}
 \label{tab:score_diag}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{llcccccc}
 \toprule
 Graph & Structural score & $d_u = 0$ & $d_u = 1$ & $d_u = 2$--$3$ & $d_u = 4$--$7$ & $d_u = 8$--$15$ & $d_u = 16+$ \\
@@ -29,4 +30,5 @@ BookHis & \method{} (SIGReg-JEPA) & $-0.25$ / $1.27$ ($2.03$) & $1.11$ / $0.04$ 
  & LEAP & $0.69$ / $-0.20$ ($0.41$) & $0.89$ / $-0.21$ ($0.47$) & $1.27$ / $-0.20$ ($0.56$) & $1.81$ / $-0.13$ ($0.74$) & $2.78$ / $0.05$ ($1.02$) & $6.57$ / $0.89$ ($2.17$) \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}

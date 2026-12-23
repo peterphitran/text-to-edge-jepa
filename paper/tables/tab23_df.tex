@@ -3,6 +3,7 @@
 \small
 \caption{Separating three effects of degree. One logistic fusion, fit by log loss on validation pairs, scores $a\,\ell + e^{c_0 + c\,\ell}\,\big(m\,z_s + (1-m)\,z_t\big)$ with $\ell = \log(1+d_u)$ and $m = \sigma(e_0 + e\,\ell)$. The constant fusion fixes $a = c = e = 0$; each row frees the degree-dependent intercept $a$, the positive scale $c$, or the mixture weight $e$, alone or together, and compares with the fusion named after the comma. Five random-split graphs, 10 seeds, the five structural scores other than LEAP (25 cases) and LEAP (5 cases). $\Delta$: mean MRR difference; W/I/L: cases whose 95\% whole-query bootstrap interval is above zero, includes zero, or is below zero; Q$\pm$: mean share of new nodes whose own MRR rises / falls; S$+$: share of (case, seed) pairs with a positive difference.}
 \label{tab:df}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrcccrcccrccc}
 \toprule
  & \multicolumn{4}{c}{Full ranking} & \multicolumn{4}{c}{Degree-matched} & \multicolumn{4}{c}{LEAP, full ranking} \\
@@ -19,4 +20,5 @@ mixture, given intercept and scale & +0.008 & 19/2/4 & 45/39 & 76 & +0.009 & 23/
 gate $-$ all three & +0.004 & 15/2/8 & 41/45 & 62 & $-$0.001 & 7/3/15 & 17/22 & 40 & $-$0.018 & 1/0/4 & 34/57 & 16 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}

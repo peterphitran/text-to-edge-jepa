@@ -3,6 +3,7 @@
 \small
 \caption{Can validation choose the rule? Selected: on each split, whichever of the gate, the fixed weight and the fixed weight plus the popularity prior has the highest validation MRR (against 200 random non-neighbors, or on full ranking of 1{,}000 validation queries). Bucket-standardized gate: the gate after centering and scaling each score within each degree bucket by its non-neighbor mean and standard deviation on random validation pairs. Full ranking; random-split columns as in Table~\ref{tab:df}, arXiv: three chronological cutoffs, six scores, 3 seeds (the bucket-standardized gate was not run there). $\Delta$: mean MRR difference; W/I/L: cases whose 95\% whole-query bootstrap interval is above zero, includes zero, or is below zero; Q$\pm$: mean share of new nodes whose own MRR rises / falls; S$+$: share of (case, seed) pairs with a positive difference.}
 \label{tab:select}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrcccrcccrccc}
 \toprule
  & \multicolumn{4}{c}{Random splits} & \multicolumn{4}{c}{LEAP} & \multicolumn{4}{c}{arXiv cutoffs} \\
@@ -17,4 +18,5 @@ bucket-standardized gate $-$ gate & $-$0.030 & 1/0/24 & 30/58 & 6 & $-$0.005 & 1
 bucket-standardized gate $-$ fixed $w$ & $-$0.006 & 10/2/13 & 38/53 & 45 & $-$0.020 & 0/0/5 & 32/60 & 4 & -- & -- & -- & -- \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}

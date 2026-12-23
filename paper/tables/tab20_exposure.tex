@@ -1,8 +1,9 @@
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \small
 \caption{Who gets shown under full ranking, by the candidate's observed degree $d_u$ (\method{} Spectral-PPR, mean over 10 seeds on PubMed and WikiCS and 3 on arXiv). Top-100 share: fraction of each new node's top 100 slots given to candidates in the bucket. Recall@100: fraction of the true neighbors in the bucket that reach a new node's top 100. Catalog: share of observed nodes in the bucket.}
 \label{tab:exposure}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{llcccccc}
 \toprule
 Graph & & $d_u = 0$ & $d_u = 1$ & $d_u = 2$--$3$ & $d_u = 4$--$7$ & $d_u = 8$--$15$ & $d_u = 16+$ \\
@@ -38,4 +39,5 @@ arXiv 2017 & catalog & 0.04 & 0.17 & 0.25 & 0.25 & 0.18 & 0.12 \\
  & Recall@100, Gate & 0.44 & 0.43 & 0.41 & 0.45 & 0.46 & 0.43 \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{adjustbox}
+\end{table*}

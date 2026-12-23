@@ -3,6 +3,7 @@
 \small
 \caption{Full-ranking MRR from one pipeline: every structural score is calibrated on random pairs, fused with text cosine by the same rules and grids ($w \in \{0, 0.05, \dots, 1\}$, $\tau_0 \in \{0.1, \dots, 500\}$, popularity weight $\beta$ on $\log(1+d_u)$), chosen on the same validation edges, and ranked against every observed node (filtered). Mean over 10 seeds; $\pm$: standard deviation over seeds; \textsuperscript{+} / \textsuperscript{$-$}: gate above or below the fixed weight with a 95\% whole-query bootstrap interval that excludes zero. Bold: best in column.}
 \label{tab:consolidated}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{llccccc}
 \toprule
 Structural score & Rule & Cora & CiteSeer & PubMed & WikiCS & BookHis \\
@@ -47,4 +48,5 @@ LEAP & alone & 0.107 & 0.088 & 0.051 & 0.112 & 0.041 \\
  & gate + prior & 0.231\,$\pm$\,0.011 & 0.278\,$\pm$\,0.009 & 0.092\,$\pm$\,0.015 & 0.098\,$\pm$\,0.028 & 0.053\,$\pm$\,0.003 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}

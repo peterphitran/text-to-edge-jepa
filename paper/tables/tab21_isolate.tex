@@ -3,6 +3,7 @@
 \small
 \caption{Is the gate's gain only the text fallback for isolated candidates? Isolate fallback scores candidates with no observed edge by text alone and all others with one constant weight chosen on validation, so it shares the gate's behavior at $d_u = 0$ but not its graded weighting. Columns: the five random-split graphs with the five structural scores other than LEAP (25 cases), the same for LEAP (5 cases), and the three chronological ogbn-arxiv cutoffs with all six scores (18 cases). $\Delta$: mean MRR difference; W/I/L: 95\% whole-query bootstrap interval above zero, including zero, or below zero; Q$\pm$: mean share of new nodes whose own MRR rises / falls.}
 \label{tab:isolate}
+\begin{adjustbox}{max width=\linewidth}
 \begin{tabular}{lrccrccrccrcc}
 \toprule
  & \multicolumn{3}{c}{Random splits, full} & \multicolumn{3}{c}{Random splits, matched} & \multicolumn{3}{c}{LEAP, full} & \multicolumn{3}{c}{arXiv, full} \\
@@ -15,4 +16,5 @@ Gate + prior $-$ isolate fallback + prior & +0.006 & 18/4/3 & 44/42 & +0.005 & 1
 Gate $-$ isolate fallback + prior & +0.004 & 13/2/10 & 43/45 & $-$0.001 & 8/3/14 & 20/24 & $-$0.020 & 0/1/4 & 32/60 & $-$0.026 & 0/0/18 & 33/61 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table*}
