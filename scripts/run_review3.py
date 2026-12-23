@@ -41,6 +41,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,6 +58,7 @@ from scripts.run_gate_ablation import BETA_GRID, TAU_GRID, W_GRID  # noqa: E402
 from scripts.run_gate_ablation_v2 import clustered_ci, exact_degree_negatives  # noqa: E402
 from scripts.run_two_tower_baseline import GRID as TOWER_GRID  # noqa: E402
 from scripts.run_two_tower_baseline import train_tower  # noqa: E402
+from scripts.sparc_baseline import distance_vectors, fit_mlp_map, train_sparc  # noqa: E402
 from scripts.sigreg_settings import sigreg_args  # noqa: E402
 
 RANDOM_SPLIT = ["cora", "citeseer", "pubmed", "wikics", "bookhis"]
@@ -73,11 +75,19 @@ KS = (10, 100)
 TIE = 1e-9
 DEV = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 SCORERS = ["PGJ (SIGReg-JEPA)", "PGJ (Spectral-PPR)", "Two-tower", "DEAL (cross)", "DEAL (own)", "LEAP"]
+# fifth review: SPARC (text at both ends, Rayleigh-quotient spectral map) and Spectral-PPR with an MLP map instead of ridge-polar
+NEW_SCORERS = ["SPARC", "SPARC (regularized)", "Spectral-PPR + MLP map"]
+RAW_DIR = Path(os.environ.get("PGJ_RAW_DIR", ROOT / "outputs/review3_raw"))
 LR_FEATS = {"LR": [], "LR + log-degree offset": ["l"], "LR + log-degree slopes": ["sl"], "LR + log-degree offset + slopes": ["l", "sl"],
             "LR + bucket offsets": ["b"], "LR + bucket slopes": ["sb"], "LR + bucket offsets + slopes": ["b", "sb"]}
 GRID_RULES = ["Text", "Text + prior", "Structure", "Fixed w", "Fixed w + prior", "Isolate fallback", "Isolate fallback + prior",
-              "Gate (tau0 <= 20)", "Gate", "Gate + prior", "Gate, bucket-centered"]
-RULES = GRID_RULES + list(LR_FEATS)
+              "Gate (tau0 <= 20)", "Gate", "Gate + prior", "Gate, bucket-centered", "Gate, bucket-standardized"]
+# degree fusion a1*l + exp(c0 + c1*l) * (m zs + (1 - m) zt), m = sigmoid(e0 + e1*l), l = log(1 + d), fit by log loss;
+# each name frees one or more of the degree terms: intercept a1, scale c1, mixture e1
+DF_RULES = {"DF: constant": "", "DF: intercept": "a", "DF: scale": "s", "DF: mixture": "w", "DF: intercept + scale": "as",
+            "DF: intercept + mixture": "aw", "DF: scale + mixture": "sw", "DF: intercept + scale + mixture": "asw"}
+SELECT_FROM = ["Gate", "Fixed w", "Fixed w + prior"]  # validation picks one of these per split ("Selected", built in summarize)
+RULES = GRID_RULES + list(LR_FEATS) + list(DF_RULES)
 
 
 def bucket_of(d):
@@ -154,13 +164,15 @@ class Fusion:
         self.dp, self.dn = t(dv_p), t(dv_n)
         # bucket centering moments from random validation pairs (negatives: no link labels)
         bn = bucket_of(dv_n.ravel())
-        self.center = np.zeros((2, NB))
+        self.center, self.scale = np.zeros((2, NB)), np.ones((2, NB))
         for i, key in enumerate(("zs_n", "zt_n")):
             x = zv[key].ravel()
             for b in range(NB):
                 if (bn == b).sum() >= 20:
                     self.center[i, b] = x[bn == b].mean()
+                    self.scale[i, b] = x[bn == b].std() + 1e-6
         self.lr = self._fit_lr(zv, dv_p, dv_n, seed)
+        self.df = self._fit_df(zv, dv_p, dv_n, seed)
         self.params: dict = {}
         val = full_val or self._val_random
         grids = {
@@ -174,6 +186,7 @@ class Fusion:
             "Gate": [(x, 0.0) for x in TAU_WIDE],
             "Gate + prior": list(itertools.product(TAU_WIDE, BETA_GRID)),
             "Gate, bucket-centered": [(x,) for x in TAU_WIDE],
+            "Gate, bucket-standardized": [(x,) for x in TAU_WIDE],
         }
         for rule, grid in grids.items():
             best = None
@@ -219,6 +232,38 @@ class Fusion:
             out[rule] = (m.coef_[0] / sd).tolist()  # intercept does not change a ranking
         return out
 
+    @staticmethod
+    def _df(p: dict, zs, zt, d):
+        lib = torch if isinstance(zs, torch.Tensor) else np
+        l = lib.log1p(d)  # noqa: E741
+        m = 1.0 / (1.0 + lib.exp(-(p["e0"] + p["e1"] * l)))
+        return p["a1"] * l + lib.exp(p["c0"] + p["c1"] * l) * (m * zs + (1 - m) * zt)
+
+    def _fit_df(self, zv, dv_p, dv_n, seed) -> dict:
+        rng = np.random.default_rng(seed + 7)
+        cols = rng.choice(dv_n.shape[1], size=min(20, dv_n.shape[1]), replace=False)
+        cat = lambda a, b: torch.as_tensor(np.concatenate([np.ravel(a), np.ravel(b)]), dtype=torch.float64)  # noqa: E731
+        zs, zt = cat(zv["zs_p"], zv["zs_n"][:, cols]), cat(zv["zt_p"], zv["zt_n"][:, cols])
+        d = cat(dv_p, dv_n[:, cols])
+        y = torch.cat([torch.ones(len(dv_p)), torch.zeros(len(dv_p) * len(cols))]).to(torch.float64)
+        out = {}
+        for rule, free in DF_RULES.items():
+            names = ["b0", "c0", "e0"] + [n for n, f in (("a1", "a"), ("c1", "s"), ("e1", "w")) if f in free]
+            th = {n: torch.zeros((), dtype=torch.float64, requires_grad=True) for n in names}
+            opt = torch.optim.LBFGS(list(th.values()), lr=0.5, max_iter=300, line_search_fn="strong_wolfe")
+            full = lambda: {n: th.get(n, torch.zeros((), dtype=torch.float64)) for n in ("a1", "c0", "c1", "e0", "e1")}  # noqa: E731
+
+            def closure():
+                opt.zero_grad()
+                logit = th["b0"] + self._df(full(), zs, zt, d)
+                loss = F.binary_cross_entropy_with_logits(logit, y) + 1e-4 * sum(v * v for v in th.values())
+                loss.backward()
+                return loss
+
+            opt.step(closure)
+            out[rule] = {n: float(v) for n, v in full().items()}
+        return out
+
     def _apply(self, rule: str, p: tuple, zs, zt, d):
         lib = torch if isinstance(zs, torch.Tensor) else np
         if rule == "Text":
@@ -236,6 +281,9 @@ class Fusion:
             b = bucket_of(d)
             cs, ct = (torch.as_tensor(c, dtype=zs.dtype, device=zs.device) if lib is torch else c for c in self.center)
             w = d / (d + p[0])
+            if rule == "Gate, bucket-standardized":  # also divide by each bucket's spread of non-neighbor scores
+                ss, st = (torch.as_tensor(c, dtype=zs.dtype, device=zs.device) if lib is torch else c for c in self.scale)
+                return w * (zs - cs[b]) / ss[b] + (1 - w) * (zt - ct[b]) / st[b]
             return w * (zs - cs[b]) + (1 - w) * (zt - ct[b])
         if rule.startswith("Gate"):
             w = d / (d + p[0])
@@ -243,6 +291,8 @@ class Fusion:
         raise KeyError(rule)
 
     def score(self, rule: str, zs, zt, d):
+        if rule in DF_RULES:
+            return self._df(self.df[rule], zs, zt, d)
         if rule in LR_FEATS:
             return sum(c * x for c, x in zip(self.lr[rule], self._feats(LR_FEATS[rule], zs, zt, d)))
         return self._apply(rule, self.params[rule], zs, zt, d)
@@ -330,8 +380,11 @@ class FullRank:
 def leap_cfgs(ds: str, seed: int) -> list[dict]:
     if ds.startswith("arxiv"):
         return LEAP_ARXIV_GRID
-    chosen = json.loads((ROOT / "outputs/leap_comparison.json").read_text())[ds]["chosen"][seed]["leap_cfg"]
-    return [chosen]
+    chosen = [c["leap_cfg"] for c in json.loads((ROOT / "outputs/leap_comparison.json").read_text())[ds]["chosen"]]
+    if seed < len(chosen):
+        return [chosen[seed]]
+    # seeds past the original three: validation picks among the settings the full grid chose on seeds 0-2
+    return [dict(c) for c in {json.dumps(c, sort_keys=True): c for c in chosen}.values()]
 
 
 def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | None = None) -> dict:
@@ -340,7 +393,7 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
     if sp is None:
         _, edges, _, _ = load_tag_dataset(ds, text_encoder="sbert")
         sp = make_cold_start_split(num_nodes, edges, obs_frac=0.70, val_frac=0.15, seed=seed)
-    scorers = scorers or SCORERS
+    scorers = scorers or (SCORERS if ds.startswith("arxiv") else SCORERS + NEW_SCORERS)
     rng = np.random.default_rng(seed + 99)
     cap = 3000
     val_no = sp.val_new_old[rng.choice(len(sp.val_new_old), size=cap, replace=False)] if len(sp.val_new_old) > cap else sp.val_new_old
@@ -373,6 +426,8 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
         al, _ = fit_gcv_ridge_aligner(s_emb[sp.obs_nodes], t_emb[sp.obs_nodes], non_iso, polar=True)
         ps = PairScorer(al, s_emb, t_emb, sp.obs_deg, sp.obs_nodes, seed)
         timing[name] = time.time() - t0
+        if "Spectral" in name:
+            ps_spec = ps
         if name in scorers:
             built[name] = Scorer({"val": ps.s_op, "test": ps.s_op}, {"val": ps.q_all, "test": ps.q_all}, ps.mu_s, ps.sd_s)
         if text_sc is None:
@@ -380,6 +435,30 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
     crng = np.random.default_rng(seed)
     cu = crng.choice(sp.obs_nodes[non_iso], size=5000, replace=True)
     cv = crng.choice(sp.obs_nodes[non_iso], size=5000, replace=True)
+
+    def val_mrr(L: np.ndarray, R: np.ndarray) -> float:
+        q = R[val_no[:, 1]]
+        p = np.sum(q * L[val_no[:, 0]], 1)
+        n = np.einsum("ek,ejk->ej", q, L[val_negs])
+        return float(rr_neg(torch.as_tensor(p), torch.as_tensor(n)).mean())
+
+    for name in ("SPARC", "SPARC (regularized)"):
+        if name not in scorers:
+            continue
+        t0 = time.time()
+        r = train_sparc(t_emb, sp.obs_nodes, sp.obs_deg, sp.obs_edges, lambda z: val_mrr(*distance_vectors(z)), seed=seed,
+                        regularized="regularized" in name)
+        Ls, Rs = distance_vectors(r["z"])
+        built[name] = static(Ls, Rs, cu, cv)
+        chosen[name] = {"epoch": r["epoch"], "val_mrr": r["val"], "max_epochs": r["max_epochs"], "curve": r["curve"]}
+        timing[name] = time.time() - t0
+
+    if "Spectral-PPR + MLP map" in scorers:
+        t0 = time.time()
+        r = fit_mlp_map(ps_spec.s_op, t_emb, sp.obs_nodes[non_iso], lambda q: val_mrr(ps_spec.s_op, q), seed=seed)
+        built["Spectral-PPR + MLP map"] = static(ps_spec.s_op, r["q"], cu, cv)
+        chosen["Spectral-PPR + MLP map"] = {"epoch": r["epoch"], "val_mrr": r["val"]}
+        timing["Spectral-PPR + MLP map"] = time.time() - t0
 
     if "Two-tower" in scorers:
         t0 = time.time()
@@ -467,7 +546,7 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
         out = {"params": {}, "rr": {k: {} for k in [*test_sets, "full"]}, "recall": {}, "top_share": {}, "recall_by_bucket": {}, "diag": diag}
         for suffix, fu in fusers.items():
             out["params"][suffix or "random-val"] = {"grid": {k: list(v) if isinstance(v, tuple) else v for k, v in fu.params.items()},
-                                                    "lr": fu.lr}
+                                                    "lr": fu.lr, "df": fu.df}
             for neg, negs in test_sets.items():
                 sp_, sn_ = pair_z(sc, "test", test_no, negs)
                 tp_, tn_ = zt_test[neg]
@@ -505,7 +584,30 @@ COMPARISONS = [("Gate", "Fixed w"), ("Gate", "Fixed w + prior"), ("Gate + prior"
                ("LR + log-degree offset + slopes", "LR"), ("LR + bucket offsets + slopes", "LR"), ("Gate, bucket-centered", "LR"),
                ("Gate", "LR + bucket slopes"), ("Gate", "LR + bucket offsets"),
                ("Gate", "Isolate fallback"), ("Gate + prior", "Isolate fallback + prior"), ("Isolate fallback", "Fixed w"),
-               ("Isolate fallback + prior", "Fixed w + prior"), ("Gate", "Isolate fallback + prior")]
+               ("Isolate fallback + prior", "Fixed w + prior"), ("Gate", "Isolate fallback + prior"),
+               ("DF: intercept", "DF: constant"), ("DF: scale", "DF: constant"), ("DF: mixture", "DF: constant"),
+               ("DF: intercept + scale", "DF: constant"), ("DF: intercept + scale + mixture", "DF: constant"),
+               ("DF: intercept + mixture", "DF: intercept"), ("DF: scale + mixture", "DF: scale"),
+               ("DF: intercept + scale + mixture", "DF: intercept + scale"), ("Gate", "DF: intercept + scale + mixture"),
+               ("Gate", "DF: constant"), ("Gate, bucket-standardized", "Gate"), ("Gate, bucket-standardized", "Fixed w"),
+               ("Selected", "Gate"), ("Selected", "Fixed w"), ("Selected", "Fixed w + prior")]
+
+
+def add_selected(r: dict) -> None:
+    """Per split, the rule among SELECT_FROM with the best validation MRR, as rule 'Selected' (and ' [full-val]')."""
+    for sc in r["scorers"].values():
+        picks = {}
+        for suffix, key in (("", "random-val"), (" [full-val]", " [full-val]")):
+            if key not in sc["params"]:
+                continue
+            g = sc["params"][key]["grid"]
+            pick = max(SELECT_FROM, key=lambda x: g[x + " val"])
+            picks[key] = pick
+            for block in (sc["rr"], sc["recall"], sc["top_share"], sc["recall_by_bucket"]):
+                for d in (block.values() if block is sc["rr"] else [block]):
+                    if pick + suffix in d:
+                        d["Selected" + suffix] = d[pick + suffix]
+        sc["selected"] = picks
 
 
 def summarize(runs: list[dict]) -> dict:
@@ -516,8 +618,9 @@ def summarize(runs: list[dict]) -> dict:
                  "exact_subset_bucket_share": np.bincount(bucket_of(np.concatenate([np.array(r["deg_pos"])[np.array(r["exact_ok"])] for r in runs])),
                                                           minlength=NB).tolist(),
                  "chosen": [r["chosen"] for r in runs], "timing": [r["timing"] for r in runs], "scorers": {}}
-    for name in runs[0]["scorers"]:
-        e = out["scorers"][name] = {"params": [r["scorers"][name]["params"] for r in runs]}
+    for name in [n for n in runs[0]["scorers"] if all(n in r["scorers"] for r in runs)]:
+        e = out["scorers"][name] = {"params": [r["scorers"][name]["params"] for r in runs],
+                                    "selected": [r["scorers"][name].get("selected") for r in runs]}
         keys = list(runs[0]["scorers"][name]["rr"]["random"])
         sets = [("random", None), ("matched", None), ("exact", "exact"), ("full", None),
                 ("random", "exact"), ("matched", "exact"), ("full", "exact")]
@@ -554,11 +657,15 @@ def summarize(runs: list[dict]) -> dict:
 
 
 def main() -> None:
-    raw_dir = ROOT / "outputs/review3_raw"
+    # fifth-review runs (outputs/review5_raw) replace the earlier runs of the same dataset
     by_ds: dict[str, list[dict]] = {}
-    for f in sorted(raw_dir.glob("*.json")):
-        r = json.loads(f.read_text())
-        by_ds.setdefault(r["ds"], []).append(r)
+    for raw_dir in (ROOT / "outputs/review3_raw", ROOT / "outputs/review5_raw"):
+        found: dict[str, list[dict]] = {}
+        for f in sorted(raw_dir.glob("*.json")):
+            r = json.loads(f.read_text())
+            add_selected(r)
+            found.setdefault(r["ds"], []).append(r)
+        by_ds.update(found)
     summary = {}
     for ds, runs in by_ds.items():
         runs.sort(key=lambda r: r["seed"])
@@ -576,7 +683,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--run":  # local smoke run: --run cora 0 [scorer,...]
         res = run_seed(sys.argv[2], int(sys.argv[3]), full_val="--full-val" in sys.argv,
                        scorers=sys.argv[4].split(",") if len(sys.argv) > 4 and not sys.argv[4].startswith("--") else None)
-        d = ROOT / "outputs/review3_raw"
+        d = RAW_DIR
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{res['ds']}_seed{res['seed']}.json").write_text(json.dumps(res))
     else:

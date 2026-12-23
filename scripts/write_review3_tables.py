@@ -7,6 +7,9 @@
   tab20_exposure.tex       top-100 share and Recall@100 by candidate degree, full ranking
   tab21_isolate.tex        is the gate's gain just the text fallback for isolated candidates?
   tab22_score_diag.tex     calibrated structure score by candidate degree, per scorer (why the gate hurts LEAP)
+  tab23_df.tex             degree-dependent intercept, scale and mixture weight, freed one at a time (fifth review)
+  tab24_sparc.tex          SPARC and an MLP map against Spectral-PPR with the ridge-polar map, full ranking
+  tab25_select.tex         choosing the rule on validation, and the bucket-standardized gate
 """
 
 from __future__ import annotations
@@ -30,6 +33,9 @@ DECOMP = [("Fixed w", "Fixed $w$ (grid)"), ("LR + log-degree offset", "+ degree 
           ("LR + log-degree offset + slopes", "+ degree offset and slopes"), ("LR + bucket offsets + slopes", "+ bucket offsets and slopes"),
           ("Gate", "Degree gate"), ("Gate, bucket-centered", "Degree gate, bucket-centered")]
 BUCKETS = ["0", "1", "2$--$3", "4$--$7", "8$--$15", "16+"]
+SPARC_SCORERS = [("PGJ (Spectral-PPR)", "Spectral-PPR, ridge-polar map"), ("Spectral-PPR + MLP map", "Spectral-PPR, MLP map"),
+                 ("SPARC", "SPARC"), ("SPARC (regularized)", "SPARC, regularized")]
+NSEEDS = 3  # seeds per random-split graph, set in main()
 
 
 def r3(x: float) -> str:
@@ -53,17 +59,17 @@ def mark(p: dict) -> str:
     return "\\textsuperscript{+}" if p["verdict"] == "win" else "\\textsuperscript{$-$}" if p["verdict"] == "loss" else ""
 
 
-def consolidated(s: dict, datasets: list, path: str, caption: str, label: str) -> None:
+def consolidated(s: dict, datasets: list, path: str, caption: str, label: str, scorers: list = SCORERS) -> None:
     cols = [d for d, _ in datasets if d in s]
     head = " & ".join(n for d, n in datasets if d in s)
     lines = ["\\begin{table*}[t]", "\\centering", "\\small", f"\\caption{{{caption}}}", f"\\label{{{label}}}",
              f"\\begin{{tabular}}{{ll{'c' * len(cols)}}}", "\\toprule", f"Structural score & Rule & {head} \\\\", "\\midrule"]
     text = [cell(s[d]["scorers"]["PGJ (Spectral-PPR)"]["full"], "Text") for d in cols]
     prior = [cell(s[d]["scorers"]["PGJ (Spectral-PPR)"]["full"], "Text + prior") for d in cols]
-    best = [max(cell(s[d]["scorers"][sc]["full"], r) for sc, _ in SCORERS for r, _ in MAIN_RULES) for d in cols]
+    best = [max(cell(s[d]["scorers"][sc]["full"], r) for sc, _ in scorers for r, _ in MAIN_RULES) for d in cols]
     lines.append("None & text cosine & " + " & ".join(r3(x) for x in text) + " \\\\")
     lines.append(" & text + prior & " + " & ".join(r3(x) for x in prior) + " \\\\")
-    for sc, sc_name in SCORERS:
+    for sc, sc_name in scorers:
         lines.append("\\midrule")
         for i, (rule, rname) in enumerate(MAIN_RULES):
             vals = []
@@ -116,7 +122,7 @@ def exact_subset(s: dict) -> None:
     sets = [("random (exact subset)", "Random"), ("matched (exact subset)", "Matched"), ("exact", "Exact"), ("full (exact subset)", "Full")]
     lines = ["\\begin{table}[t]", "\\centering", "\\small",
              "\\caption{Degree gate minus fixed weight, all on the same test edges: those whose existing endpoint has at least 100 observed "
-             "non-neighbors of exactly its degree (coverage). Mean over 3 seeds; \\textsuperscript{+} and \\textsuperscript{$-$} mark 95\\% "
+             "non-neighbors of exactly its degree (coverage). Mean over " + str(NSEEDS) + " seeds; \\textsuperscript{+} and \\textsuperscript{$-$} mark 95\\% "
              "whole-query bootstrap intervals above or below zero, other differences are inconclusive. Median $d_u$: on the eligible edges / on all test edges.}",
              "\\label{tab:exact_subset}", "\\begin{tabular}{llcc" + "c" * len(sets) + "}", "\\toprule",
              "Graph & Encoder & Coverage & Median $d_u$ & " + " & ".join(n for _, n in sets) + " \\\\", "\\midrule"]
@@ -139,7 +145,7 @@ def exact_subset(s: dict) -> None:
 def exposure(s: dict, datasets: list) -> None:
     rules = [("Text", "Text"), ("Text + prior", "Text + prior"), ("Fixed w", "Fixed $w$"), ("Gate", "Gate")]
     lines = ["\\begin{table}[t]", "\\centering", "\\small",
-             "\\caption{Who gets shown under full ranking, by the candidate's observed degree $d_u$ (\\method{} Spectral-PPR, mean over 3 seeds). "
+             "\\caption{Who gets shown under full ranking, by the candidate's observed degree $d_u$ (\\method{} Spectral-PPR, mean over " + str(NSEEDS) + " seeds on PubMed and WikiCS and 3 on arXiv). "
              "Top-100 share: fraction of each new node's top 100 slots given to candidates in the bucket. Recall@100: fraction of the true "
              "neighbors in the bucket that reach a new node's top 100. Catalog: share of observed nodes in the bucket.}",
              "\\label{tab:exposure}", "\\begin{tabular}{ll" + "c" * len(BUCKETS) + "}", "\\toprule",
@@ -169,6 +175,72 @@ def tally(s: dict, datasets: list, scorers: list, neg: str, a: str, b: str) -> t
             better.append(p.get("query_share_better", np.nan))
             worse.append(p.get("query_share_worse", np.nan))
     return float(np.mean(diffs)), v, float(np.mean(better)), float(np.mean(worse))
+
+
+def seed_share(s: dict, datasets: list, scorers: list, neg: str, a: str, b: str) -> float:
+    x = [np.mean(np.array(s[d]["scorers"][sc][neg]["paired"][f"{a} - {b}"]["seed_diffs"]) > 0) for d in datasets for sc in scorers]
+    return float(np.mean(x))
+
+
+def comp_table(s: dict, comps: list, cols: list, path: str, caption: str, label: str) -> None:
+    """Rows: comparisons a - b; per column (datasets, scorers, candidate set): mean difference, W/I/L, query shares, seed share."""
+    lines = ["\\begin{table*}[t]", "\\centering", "\\small", f"\\caption{{{caption}}}", f"\\label{{{label}}}",
+             "\\begin{tabular}{l" + "rccc" * len(cols) + "}", "\\toprule",
+             " & " + " & ".join(f"\\multicolumn{{4}}{{c}}{{{n}}}" for *_, n in cols) + " \\\\",
+             "Comparison & " + " & ".join("$\\Delta$ & W/I/L & Q$\\pm$ & S$+$" for _ in cols) + " \\\\", "\\midrule"]
+    for a, b, name in comps:
+        row = [name]
+        for ds, scs, neg, _ in cols:
+            if not ds or not all(sc in s[d]["scorers"] and f"{a} - {b}" in s[d]["scorers"][sc][neg]["paired"] for d in ds for sc in scs):
+                row += ["--"] * 4
+                continue
+            m, v, up, down = tally(s, ds, scs, neg, a, b)
+            row += [signed(m), f"{v['win']}/{v['inconclusive']}/{v['loss']}", f"{100 * up:.0f}/{100 * down:.0f}",
+                    f"{100 * seed_share(s, ds, scs, neg, a, b):.0f}"]
+        lines.append(" & ".join(row) + " \\\\")
+    lines += ["\\bottomrule", "\\end{tabular}", "\\end{table*}"]
+    (OUT / path).write_text("\n".join(lines) + "\n")
+
+
+KEY = ("$\\Delta$: mean MRR difference; W/I/L: cases whose 95\\% whole-query bootstrap interval is above zero, includes zero, or is below "
+       "zero; Q$\\pm$: mean share of new nodes whose own MRR rises / falls; S$+$: share of (case, seed) pairs with a positive difference.")
+
+
+def df_table(s: dict) -> None:
+    comps = [("DF: intercept", "DF: constant", "+ intercept"), ("DF: scale", "DF: constant", "+ scale"),
+             ("DF: mixture", "DF: constant", "+ mixture"), ("DF: intercept + scale", "DF: constant", "+ intercept and scale"),
+             ("DF: intercept + scale + mixture", "DF: constant", "+ all three"),
+             ("DF: intercept + mixture", "DF: intercept", "mixture, given intercept"), ("DF: scale + mixture", "DF: scale", "mixture, given scale"),
+             ("DF: intercept + scale + mixture", "DF: intercept + scale", "mixture, given intercept and scale"),
+             ("Gate", "DF: intercept + scale + mixture", "gate $-$ all three")]
+    graphs = [d for d, _ in GRAPHS if d in s]
+    nl = [sc for sc, _ in SCORERS if sc != "LEAP"]
+    cols = [(graphs, nl, "full", "Full ranking"), (graphs, nl, "matched", "Degree-matched"), (graphs, ["LEAP"], "full", "LEAP, full ranking")]
+    comp_table(s, comps, cols, "tab23_df.tex",
+               "Separating three effects of degree. One logistic fusion, fit by log loss on validation pairs, scores "
+               "$a\\,\\ell + e^{c_0 + c\\,\\ell}\\,\\big(m\\,z_s + (1-m)\\,z_t\\big)$ with $\\ell = \\log(1+d_u)$ and $m = \\sigma(e_0 + e\\,\\ell)$. "
+               "The constant fusion fixes $a = c = e = 0$; each row frees the degree-dependent intercept $a$, the positive scale $c$, or the mixture weight $e$, "
+               f"alone or together, and compares with the fusion named after the comma. Five random-split graphs, {NSEEDS} seeds, the five structural "
+               "scores other than LEAP (25 cases) and LEAP (5 cases). " + KEY, "tab:df")
+
+
+def select_table(s: dict) -> None:
+    comps = [("Selected", "Gate", "selected $-$ gate"), ("Selected", "Fixed w", "selected $-$ fixed $w$"),
+             ("Selected", "Fixed w + prior", "selected $-$ fixed $w$ + prior"),
+             ("Selected [full-val]", "Gate [full-val]", "selected $-$ gate, full-ranking validation"),
+             ("Selected [full-val]", "Fixed w + prior [full-val]", "selected $-$ fixed $w$ + prior, full-ranking validation"),
+             ("Gate, bucket-standardized", "Gate", "bucket-standardized gate $-$ gate"),
+             ("Gate, bucket-standardized", "Fixed w", "bucket-standardized gate $-$ fixed $w$")]
+    graphs = [d for d, _ in GRAPHS if d in s]
+    nl = [sc for sc, _ in SCORERS if sc != "LEAP"]
+    cols = [(graphs, nl, "full", "Random splits"), (graphs, ["LEAP"], "full", "LEAP"),
+            ([d for d in CHRONO if d in s], [sc for sc, _ in SCORERS], "full", "arXiv cutoffs")]
+    comp_table(s, comps, cols, "tab25_select.tex",
+               "Can validation choose the rule? Selected: on each split, whichever of the gate, the fixed weight and the fixed weight plus the "
+               "popularity prior has the highest validation MRR (against 200 random non-neighbors, or on full ranking of 1{,}000 validation queries). "
+               "Bucket-standardized gate: the gate after centering and scaling each score within each degree bucket by its non-neighbor mean and "
+               "standard deviation on random validation pairs. Full ranking; random-split columns as in Table~\\ref{tab:df}, arXiv: three "
+               "chronological cutoffs, six scores, 3 seeds (the bucket-standardized gate was not run there). " + KEY, "tab:select")
 
 
 def isolate(s: dict) -> None:
@@ -209,7 +281,7 @@ def isolate(s: dict) -> None:
 def score_diag(s: dict, datasets: list) -> None:
     """Mean calibrated structure score of validation positives and random negatives, and std of negatives, by candidate degree."""
     lines = ["\\begin{table*}[t]", "\\centering", "\\small",
-             "\\caption{Calibrated structure score by the candidate's observed degree $d_u$, on validation edges (mean over 3 seeds): mean for true "
+             "\\caption{Calibrated structure score by the candidate's observed degree $d_u$, on validation edges (mean over " + str(NSEEDS) + " seeds): mean for true "
              "links / mean for random non-neighbors (standard deviation of the non-neighbors). Every score is z-scored once over all random pairs, so "
              "a bucket whose non-neighbors sit above zero or spread wider than 1 is ranked higher by any rule that raises structure's weight there.}",
              "\\label{tab:score_diag}", "\\begin{tabular}{ll" + "c" * len(BUCKETS) + "}", "\\toprule",
@@ -231,9 +303,11 @@ def score_diag(s: dict, datasets: list) -> None:
 
 
 def main() -> None:
+    global NSEEDS
     s = json.loads((ROOT / "outputs/review3.json").read_text())
+    NSEEDS = len(s["cora"]["seeds"])
     for d in s:
-        raw = sorted((ROOT / "outputs/review3_raw").glob(f"{d}_seed*.json"))
+        raw = sorted((ROOT / "outputs/review5_raw").glob(f"{d}_seed*.json")) or sorted((ROOT / "outputs/review3_raw").glob(f"{d}_seed*.json"))
         dp, ok = [], []
         for f in raw:
             r = json.loads(f.read_text())
@@ -244,7 +318,7 @@ def main() -> None:
     consolidated(s, GRAPHS, "tab16_consolidated.tex",
                  "Full-ranking MRR from one pipeline: every structural score is calibrated on random pairs, fused with text cosine by the same rules "
                  "and grids ($w \\in \\{0, 0.05, \\dots, 1\\}$, $\\tau_0 \\in \\{0.1, \\dots, 500\\}$, popularity weight $\\beta$ on $\\log(1+d_u)$), "
-                 "chosen on the same validation edges, and ranked against every observed node (filtered). Mean over 3 seeds; $\\pm$: standard deviation "
+                 "chosen on the same validation edges, and ranked against every observed node (filtered). Mean over " + str(NSEEDS) + " seeds; $\\pm$: standard deviation "
                  "over seeds; \\textsuperscript{+} / \\textsuperscript{$-$}: gate above or below the fixed weight with a 95\\% whole-query bootstrap interval "
                  "that excludes zero. Bold: best in column.", "tab:consolidated")
     consolidated(s, CUTS, "tab19_chrono.tex",
@@ -256,7 +330,16 @@ def main() -> None:
     exposure(s, [("pubmed", "PubMed"), ("wikics", "WikiCS"), ("arxiv-2017", "arXiv 2017")])
     isolate(s)
     score_diag(s, [("pubmed", "PubMed"), ("wikics", "WikiCS"), ("bookhis", "BookHis")])
-    print("wrote", [p.name for p in sorted(OUT.glob("tab1[6-9]*.tex")) + sorted(OUT.glob("tab2[0-2]*.tex"))])
+    if all("SPARC" in s[d]["scorers"] for d, _ in GRAPHS if d in s):
+        df_table(s)
+        select_table(s)
+        consolidated(s, GRAPHS, "tab24_sparc.tex",
+                     "SPARC under our splits, candidates and fusion rules (full-ranking MRR, " + str(NSEEDS) + " seeds). SPARC maps each node's text to "
+                     "spectral coordinates of $G_{\\mathrm{obs}}$ with an MLP trained on its Rayleigh-quotient objective and scores a pair by the "
+                     "distance between the two mapped texts; regularized: the same with Spectral-PPR's degree-regularized adjacency. Spectral-PPR, "
+                     "MLP map: \\method{}'s candidate embedding with the new node's text mapped by an MLP instead of the ridge-polar map. Markers as in "
+                     "Table~\\ref{tab:consolidated}.", "tab:sparc", SPARC_SCORERS)
+    print("wrote", [p.name for p in sorted(OUT.glob("tab1[6-9]*.tex")) + sorted(OUT.glob("tab2[0-5]*.tex"))])
 
 
 if __name__ == "__main__":
