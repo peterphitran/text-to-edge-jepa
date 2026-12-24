@@ -18,6 +18,8 @@ the same family of rules, all chosen on the same validation edges:
   candidates  500 random, 100 nearest-degree, 100 exact-degree (edges with enough), full ranking
             (filtered); in full ranking also query-level Recall@{10, 100} with every true neighbor
             relevant, and per degree bucket the share of top-100 slots and Recall@100
+  sixth review  full ranking also saves NDCG@{10, 100}; with PGJ_BUDGET=1 a few rules are refit on 10-400
+            random validation query nodes and scored on the full test ranking (budget_sweep)
   selection  rules are chosen on validation MRR against 200 random negatives; with --full-val also on
             validation full ranking (variants suffixed " [full-val]")
   convergence  DEAL's grid runs to 6,400 epochs (validation MRR of every setting is saved); LEAP runs to 30,000 epochs (early stopping as before)
@@ -88,6 +90,10 @@ DF_RULES = {"DF: constant": "", "DF: intercept": "a", "DF: scale": "s", "DF: mix
             "DF: intercept + mixture": "aw", "DF: scale + mixture": "sw", "DF: intercept + scale + mixture": "asw"}
 SELECT_FROM = ["Gate", "Fixed w", "Fixed w + prior"]  # validation picks one of these per split ("Selected", built in summarize)
 RULES = GRID_RULES + list(LR_FEATS) + list(DF_RULES)
+# sixth review: refit a few rules on random subsets of validation query nodes (new nodes), score each on the full test ranking
+BUDGET_RULES = ["Gate", "Gate + prior", "Fixed w", "Fixed w + prior", "DF: mixture", "DF: intercept + scale + mixture"]
+BUDGET_QUERIES = [10, 25, 50, 100, 200, 400]
+BUDGET_DRAWS = 3
 
 
 def bucket_of(d):
@@ -158,7 +164,8 @@ def rr_neg(fp: torch.Tensor, fn: torch.Tensor) -> torch.Tensor:
 class Fusion:
     """Every rule, its parameters chosen on validation (random negatives, or full ranking via full_val)."""
 
-    def __init__(self, zv: dict, dv_p: np.ndarray, dv_n: np.ndarray, full_val=None, seed: int = 0):
+    def __init__(self, zv: dict, dv_p: np.ndarray, dv_n: np.ndarray, full_val=None, seed: int = 0, rules: set | None = None):
+        self.rules = rules  # None fits every rule; the validation-budget sweep fits only a few
         t = lambda a: torch.as_tensor(a, dtype=torch.float64, device=DEV)  # noqa: E731
         self.zv = {k: t(v) for k, v in zv.items()}
         self.dp, self.dn = t(dv_p), t(dv_n)
@@ -189,6 +196,8 @@ class Fusion:
             "Gate, bucket-standardized": [(x,) for x in TAU_WIDE],
         }
         for rule, grid in grids.items():
+            if rules is not None and rule not in rules:
+                continue
             best = None
             for p in grid:
                 v = val(lambda zs, zt, d, rule=rule, p=p: self._apply(rule, p, zs, zt, d))
@@ -224,6 +233,8 @@ class Fusion:
         zs_n, zt_n, d_n = zv["zs_n"][:, cols].ravel(), zv["zt_n"][:, cols].ravel(), dv_n[:, cols].ravel()
         out = {}
         for rule, names in LR_FEATS.items():
+            if self.rules is not None and rule not in self.rules:
+                continue
             xp = np.stack(self._feats(names, zv["zs_p"], zv["zt_p"], dv_p), 1)
             xn = np.stack(self._feats(names, zs_n, zt_n, d_n), 1)
             x = np.concatenate([xp, xn])
@@ -248,6 +259,8 @@ class Fusion:
         y = torch.cat([torch.ones(len(dv_p)), torch.zeros(len(dv_p) * len(cols))]).to(torch.float64)
         out = {}
         for rule, free in DF_RULES.items():
+            if self.rules is not None and rule not in self.rules:
+                continue
             names = ["b0", "c0", "e0"] + [n for n, f in (("a1", "a"), ("c1", "s"), ("e1", "w")) if f in free]
             th = {n: torch.zeros((), dtype=torch.float64, requires_grad=True) for n in names}
             opt = torch.optim.LBFGS(list(th.values()), lr=0.5, max_iter=300, line_search_fn="strong_wolfe")
@@ -339,6 +352,8 @@ class FullRank:
         """fs: rule -> f(zs, zt, d). Per rule: per-edge filtered RR and, with detail, Recall@K and degree exposure."""
         rr = {n: torch.zeros(len(self.pos), dtype=torch.float64, device=DEV) for n in fs}
         recall = {n: {k: [] for k in KS} for n in fs}
+        ndcg = {n: {k: [] for k in KS} for n in fs}
+        disc = 1.0 / torch.log2(torch.arange(2, max(KS) + 2, device=DEV, dtype=torch.float64))
         top_share = {n: torch.zeros(NB, device=DEV) for n in fs}
         hits_b = {n: torch.zeros(NB, device=DEV) for n in fs}
         rel_b = torch.zeros(NB, device=DEV)
@@ -362,12 +377,16 @@ class FullRank:
                     hit = rel.gather(1, top)
                     for k in KS:
                         recall[n][k].append((hit[:, :k].sum(1) / n_rel).cpu())
+                        # binary-relevance NDCG@k: ideal list puts min(n_rel, k) true neighbors first
+                        ideal = (disc[:k][None, :] * (torch.arange(k, device=DEV)[None, :] < n_rel[:, None])).sum(1)
+                        ndcg[n][k].append(((hit[:, :k] * disc[:k][None, :]).sum(1) / ideal).cpu())
                     top_share[n] += torch.bincount(self.b[top].ravel(), minlength=NB)
                     hits_b[n] += torch.bincount(self.b[top][hit], minlength=NB)
         res = {n: {"rr": rr[n].cpu().numpy()} for n in fs}
         if detail:
             for n in fs:
                 res[n]["recall"] = {str(k): torch.cat(v).numpy() for k, v in recall[n].items()}
+                res[n]["ndcg"] = {str(k): torch.cat(v).numpy() for k, v in ndcg[n].items()}
                 res[n]["top_share"] = (top_share[n] / (len(self.queries) * max(KS))).cpu().numpy()
                 res[n]["recall_by_bucket"] = (hits_b[n] / rel_b.clamp(min=1)).cpu().numpy()
                 res[n]["rel_by_bucket"] = rel_b.cpu().numpy()
@@ -385,6 +404,34 @@ def leap_cfgs(ds: str, seed: int) -> list[dict]:
         return [chosen[seed]]
     # seeds past the original three: validation picks among the settings the full grid chose on seeds 0-2
     return [dict(c) for c in {json.dumps(c, sort_keys=True): c for c in chosen}.values()]
+
+
+def budget_sweep(zv: dict, dv_p: np.ndarray, dv_n: np.ndarray, val_no: np.ndarray, full_test: "FullRank",
+                 sc: Scorer, text_sc: Scorer, seed: int) -> dict:
+    """Refit BUDGET_RULES on the validation edges of n random validation query nodes, for each n in BUDGET_QUERIES
+    (and all of them); return per (n, draw) the validation picks and the full-ranking test MRR of every rule and of
+    'Selected' (the best on validation among Gate, Fixed w, Fixed w + prior)."""
+    q_all = np.unique(val_no[:, 1])
+    rng = np.random.default_rng(seed + 1234)
+    fs, meta = {}, {}
+    for n in [*[b for b in BUDGET_QUERIES if b < len(q_all)], len(q_all)]:
+        for draw in range(BUDGET_DRAWS if n < len(q_all) else 1):
+            q = rng.choice(q_all, size=n, replace=False)
+            keep = np.isin(val_no[:, 1], q)
+            sub = {k: v[keep] for k, v in zv.items()}
+            fu = Fusion(sub, dv_p[keep], dv_n[keep], seed=seed + draw, rules=set(BUDGET_RULES))
+            pick = max(SELECT_FROM, key=lambda x: fu.params[x + " val"])
+            tag = f"{n}/{draw}"
+            meta[tag] = {"n_queries": int(n), "n_edges": int(keep.sum()), "pick": pick,
+                         "params": {r: list(fu.params[r]) for r in BUDGET_RULES if r in fu.params},
+                         "df": {r: fu.df[r] for r in fu.df}}
+            for rule in [*BUDGET_RULES, "Selected"]:
+                use = pick if rule == "Selected" else rule
+                fs[f"{tag}|{rule}"] = lambda zs, zt, d, fu=fu, use=use: fu.score(use, zs, zt, d)
+    res = full_test.evaluate(fs, sc, text_sc, "test", detail=False)
+    for tag in meta:
+        meta[tag]["mrr"] = {rule: float(res[f"{tag}|{rule}"]["rr"].mean()) for rule in [*BUDGET_RULES, "Selected"]}
+    return meta
 
 
 def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | None = None) -> dict:
@@ -560,9 +607,12 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
                 key = rule + suffix
                 out["rr"]["full"][key] = np.round(res["rr"], 6).tolist()
                 out["recall"][key] = {k: np.round(v, 5).tolist() for k, v in res["recall"].items()}
+                out.setdefault("ndcg", {})[key] = {k: np.round(v, 5).tolist() for k, v in res["ndcg"].items()}
                 out["top_share"][key] = res["top_share"].tolist()
                 out["recall_by_bucket"][key] = res["recall_by_bucket"].tolist()
         out["rel_by_bucket"] = res["rel_by_bucket"].tolist()
+        if os.environ.get("PGJ_BUDGET"):
+            out["budget"] = budget_sweep(zv, dv_p, dv_n, val_no, full_test, sc, text_sc, seed)
         full_test.left.clear()
         result["scorers"][name] = out
         g = out["rr"]["full"]
