@@ -20,6 +20,9 @@ the same family of rules, all chosen on the same validation edges:
             relevant, and per degree bucket the share of top-100 slots and Recall@100
   sixth review  full ranking also saves NDCG@{10, 100}; with PGJ_BUDGET=1 a few rules are refit on 10-400
             random validation query nodes and scored on the full test ranking (budget_sweep)
+  seventh review  fitted fusions also get a validation MRR; validation can choose among SELECT_WIDE (also on
+            full ranking of 1,000 validation queries with PGJ_WIDE_SELECT=1); fit and scoring times are saved;
+            PGJ_DEGREE=in makes arXiv's gate and prior use observed in-degree (needs arxiv_directed.npz)
   selection  rules are chosen on validation MRR against 200 random negatives; with --full-val also on
             validation full ranking (variants suffixed " [full-val]")
   convergence  DEAL's grid runs to 6,400 epochs (validation MRR of every setting is saved); LEAP runs to 30,000 epochs (early stopping as before)
@@ -89,9 +92,11 @@ GRID_RULES = ["Text", "Text + prior", "Structure", "Fixed w", "Fixed w + prior",
 DF_RULES = {"DF: constant": "", "DF: intercept": "a", "DF: scale": "s", "DF: mixture": "w", "DF: intercept + scale": "as",
             "DF: intercept + mixture": "aw", "DF: scale + mixture": "sw", "DF: intercept + scale + mixture": "asw"}
 SELECT_FROM = ["Gate", "Fixed w", "Fixed w + prior"]  # validation picks one of these per split ("Selected", built in summarize)
+# seventh review: a wider menu, with the isolate fallback plus prior and the fitted degree fusions ("Selected (wide)")
+SELECT_WIDE = [*SELECT_FROM, "Gate + prior", "Isolate fallback + prior", "DF: mixture", "DF: intercept + scale + mixture"]
 RULES = GRID_RULES + list(LR_FEATS) + list(DF_RULES)
 # sixth review: refit a few rules on random subsets of validation query nodes (new nodes), score each on the full test ranking
-BUDGET_RULES = ["Gate", "Gate + prior", "Fixed w", "Fixed w + prior", "DF: mixture", "DF: intercept + scale + mixture"]
+BUDGET_RULES = ["Gate", "Gate + prior", "Fixed w", "Fixed w + prior", "Isolate fallback + prior", "DF: mixture", "DF: intercept + scale + mixture"]
 BUDGET_QUERIES = [10, 25, 50, 100, 200, 400]
 BUDGET_DRAWS = 3
 
@@ -205,6 +210,9 @@ class Fusion:
                     best = (v, p)
             self.params[rule] = best[1]
             self.params[rule + " val"] = float(best[0])
+        # fitted fusions get a validation MRR on the same pairs, so a wider menu can be chosen from on validation
+        for rule in [*self.df, *self.lr]:
+            self.params[rule + " val"] = float(val(lambda zs, zt, d, rule=rule: self.score(rule, zs, zt, d)))
 
     def _val_random(self, f) -> float:
         z = self.zv
@@ -421,16 +429,17 @@ def budget_sweep(zv: dict, dv_p: np.ndarray, dv_n: np.ndarray, val_no: np.ndarra
             sub = {k: v[keep] for k, v in zv.items()}
             fu = Fusion(sub, dv_p[keep], dv_n[keep], seed=seed + draw, rules=set(BUDGET_RULES))
             pick = max(SELECT_FROM, key=lambda x: fu.params[x + " val"])
+            pick_wide = max(SELECT_WIDE, key=lambda x: fu.params[x + " val"])
             tag = f"{n}/{draw}"
-            meta[tag] = {"n_queries": int(n), "n_edges": int(keep.sum()), "pick": pick,
+            meta[tag] = {"n_queries": int(n), "n_edges": int(keep.sum()), "pick": pick, "pick_wide": pick_wide,
                          "params": {r: list(fu.params[r]) for r in BUDGET_RULES if r in fu.params},
                          "df": {r: fu.df[r] for r in fu.df}}
-            for rule in [*BUDGET_RULES, "Selected"]:
-                use = pick if rule == "Selected" else rule
+            for rule in [*BUDGET_RULES, "Selected", "Selected (wide)"]:
+                use = {"Selected": pick, "Selected (wide)": pick_wide}.get(rule, rule)
                 fs[f"{tag}|{rule}"] = lambda zs, zt, d, fu=fu, use=use: fu.score(use, zs, zt, d)
     res = full_test.evaluate(fs, sc, text_sc, "test", detail=False)
     for tag in meta:
-        meta[tag]["mrr"] = {rule: float(res[f"{tag}|{rule}"]["rr"].mean()) for rule in [*BUDGET_RULES, "Selected"]}
+        meta[tag]["mrr"] = {rule: float(res[f"{tag}|{rule}"]["rr"].mean()) for rule in [*BUDGET_RULES, "Selected", "Selected (wide)"]}
     return meta
 
 
@@ -454,6 +463,12 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
     }
     non_iso = np.where(sp.obs_deg[sp.obs_nodes] > 0)[0]
     deg = sp.obs_deg.astype(np.float64)
+    if os.environ.get("PGJ_DEGREE") == "in":  # arXiv: gate and prior use citations received from observed papers
+        z = np.load(os.environ.get("ARXIV_DIRECTED", ROOT / "data/raw/arxiv/arxiv_directed.npz"))
+        obs = np.zeros(num_nodes, dtype=bool)
+        obs[sp.obs_nodes] = True
+        keep = obs[z["src"]] & obs[z["dst"]] & (z["src"] != z["dst"])
+        deg = np.bincount(z["dst"][keep], minlength=num_nodes).astype(np.float64)
     dv_p, dv_n = deg[val_no[:, 0]], deg[val_negs]
     val_new, test_new = np.unique(val_no[:, 1]), np.unique(test_no[:, 1])
     timing, chosen = {}, {}
@@ -567,6 +582,7 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
         timing["LEAP"] = time.time() - t0
 
     full_test = FullRank(test_no, sp.obs_nodes, deg, sp.all_adj)
+    wide_v = FullRank(val_no, sp.obs_nodes, deg, sp.all_adj, max_queries=1000, seed=seed) if os.environ.get("PGJ_WIDE_SELECT") else None
     full_v = FullRank(val_no, sp.obs_nodes, deg, sp.all_adj, max_queries=1000, seed=seed, keep=True) if full_val else None
     zt_val = pair_z(text_sc, "val", val_no, val_negs)
     zt_test = {k: pair_z(text_sc, "test", test_no, n) for k, n in test_sets.items()}
@@ -586,7 +602,9 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
         diag = {"zs_pos_mean": [stat(zs_p, bp, k, np.mean) for k in range(NB)], "zs_neg_mean": [stat(zs_n.ravel(), bn, k, np.mean) for k in range(NB)],
                 "zs_neg_std": [stat(zs_n.ravel(), bn, k, np.std) for k in range(NB)], "zt_neg_mean": [stat(zt_val[1].ravel(), bn, k, np.mean) for k in range(NB)],
                 "zt_neg_std": [stat(zt_val[1].ravel(), bn, k, np.std) for k in range(NB)], "norm_mean": [stat(norms, bo, k, np.mean) for k in range(NB)]}
+        t_fit = time.time()
         fusers = {"": Fusion(zv, dv_p, dv_n, seed=seed)}
+        t_fit = time.time() - t_fit
         if full_v is not None:
             fusers[" [full-val]"] = Fusion(zv, dv_p, dv_n, seed=seed,
                                            full_val=lambda f: float(full_v.evaluate({"f": f}, sc, text_sc, "val", detail=False)["f"]["rr"].mean()))
@@ -603,7 +621,11 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
                     rr = rr_neg(fu.score(rule, t(sp_), t(tp_), dp), fu.score(rule, t(sn_), t(tn_), dn))
                     out["rr"][neg][rule + suffix] = np.round(rr.cpu().numpy(), 6).tolist()
             fs = {rule: (lambda zs, zt, d, rule=rule: fu.score(rule, zs, zt, d)) for rule in RULES}
-            for rule, res in full_test.evaluate(fs, sc, text_sc, "test", detail=True).items():
+            t_eval = time.time()
+            full_res = full_test.evaluate(fs, sc, text_sc, "test", detail=True)
+            if not suffix:
+                out["seconds"] = {"fusion_fit_all_rules": t_fit, "full_ranking_test_all_rules": time.time() - t_eval, "n_rules": len(RULES)}
+            for rule, res in full_res.items():
                 key = rule + suffix
                 out["rr"]["full"][key] = np.round(res["rr"], 6).tolist()
                 out["recall"][key] = {k: np.round(v, 5).tolist() for k, v in res["recall"].items()}
@@ -611,6 +633,12 @@ def run_seed(ds: str, seed: int, full_val: bool = False, scorers: list[str] | No
                 out["top_share"][key] = res["top_share"].tolist()
                 out["recall_by_bucket"][key] = res["recall_by_bucket"].tolist()
         out["rel_by_bucket"] = res["rel_by_bucket"].tolist()
+        if wide_v is not None:  # choose among SELECT_WIDE on full ranking of up to 1,000 validation queries
+            fu = fusers[""]
+            t0 = time.time()
+            vres = wide_v.evaluate({r: (lambda zs, zt, d, r=r: fu.score(r, zs, zt, d)) for r in SELECT_WIDE}, sc, text_sc, "val", detail=False)
+            out["select_fullval"] = {r: float(vres[r]["rr"].mean()) for r in SELECT_WIDE}
+            out["select_fullval_seconds"] = time.time() - t0
         if os.environ.get("PGJ_BUDGET"):
             out["budget"] = budget_sweep(zv, dv_p, dv_n, val_no, full_test, sc, text_sc, seed)
         full_test.left.clear()
@@ -657,6 +685,17 @@ def add_selected(r: dict) -> None:
                 for d in (block.values() if block is sc["rr"] else [block]):
                     if pick + suffix in d:
                         d["Selected" + suffix] = d[pick + suffix]
+        g = sc["params"].get("random-val", {}).get("grid", {})
+        wide = {"Selected (wide)": max(SELECT_WIDE, key=lambda x: g[x + " val"]) if all(x + " val" in g for x in SELECT_WIDE) else None,
+                "Selected (wide, full-val)": max(SELECT_WIDE, key=sc["select_fullval"].get) if "select_fullval" in sc else None}
+        for name, pick in wide.items():
+            if pick is None:
+                continue
+            picks[name] = pick
+            for block in (sc["rr"], sc["recall"], sc["top_share"], sc["recall_by_bucket"], sc.get("ndcg", {})):
+                for d in (block.values() if block is sc["rr"] else [block]):
+                    if pick in d:
+                        d[name] = d[pick]
         sc["selected"] = picks
 
 
