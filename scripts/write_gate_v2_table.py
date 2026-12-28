@@ -36,14 +36,14 @@ def main() -> None:
         "Candidate sets: 500 random negatives, 100 degree-matched negatives, 100 negatives with exactly the degree of the positive's existing "
         "endpoint (edges where 100 exist; coverage in the last column), and the full ranking. Per-degree logistic fits a separate logistic "
         "regression on the two scores in each of six degree buckets on validation. $^{*}$: the 95\\% bootstrap interval that resamples whole "
-        "queries (new nodes) excludes zero. The gate beats a fixed weight in all 30 random, matched and full-ranking cases, but with exact-degree "
+        "queries (new nodes) excludes zero. The gate beats a constant weight in all 30 random, matched and full-ranking cases, but with exact-degree "
         "candidates, where every candidate gets the same weight, it ties in 7 of 10. Most of its gain is in ranking existing nodes of different "
         "degrees against each other.}\n"
         "\\label{tab:gate_candidates}\n\\footnotesize\n\\setlength{\\tabcolsep}{3.5pt}\n\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{llrrrrrrrrrc}\n\\toprule\n"
-        " & & \\multicolumn{3}{c}{Full-ranking MRR} & \\multicolumn{4}{c}{Gate $-$ fixed $w$} & \\multicolumn{2}{c}{Gate $-$ (full ranking)} & Exact-degree \\\\\n"
+        " & & \\multicolumn{3}{c}{Full-ranking MRR} & \\multicolumn{4}{c}{Gate $-$ constant $w$} & \\multicolumn{2}{c}{Gate $-$ (full ranking)} & Exact-degree \\\\\n"
         "\\cmidrule(lr){3-5}\\cmidrule(lr){6-9}\\cmidrule(lr){10-11}\n"
-        "Dataset & Structure & Text & Fixed $w$ & Gate & Random & Matched & Exact & Full & Fixed $w$ + prior & Per-degree logistic & coverage \\\\\n\\midrule\n"
+        "Dataset & Structure & Text & Constant $w$ & Gate & Random & Matched & Exact & Full & Constant $w$ + prior & Per-degree logistic & coverage \\\\\n\\midrule\n"
         + "\n".join(rows)
         + "\n\\bottomrule\n\\end{tabular}}\n\\end{table*}\n"
     )

@@ -22,16 +22,16 @@ def main() -> None:
             rows.append(f"{name if i == 0 else ''} & {enc} & " + " & ".join(cells) + f" & {deg if i == 0 else ''} \\\\")
         rows.append("\\midrule")
     rows = rows[:-1]
-    header = " & ".join(["Text", "Fixed $w$", "+ prior", "Gate", "+ prior"])
+    header = " & ".join(["Text", "Constant $w$", "+ prior", "Gate", "+ prior"])
     tex = (
         "\\begin{table*}[t]\n\\centering\n"
         "\\caption{Is the degree gate needed? MRR with the component scores, calibration, validation edges and candidate sets held fixed "
         "(SBERT, 3 seeds, up to 3{,}000 test edges per seed; 500 random or 100 degree-matched negatives). Only the rule that combines the calibrated "
-        "structure and text scores changes. Fixed $w$ uses one weight for every candidate, chosen on validation; the gate is \\method's "
+        "structure and text scores changes. Constant $w$ uses one weight for every candidate, chosen on validation; the gate is \\method's "
         "$w = d_u/(d_u+\\tau_0)$; ``+ prior'' adds $\\beta \\log(1+d_u)$, an explicit popularity term, with $\\beta$ chosen on validation. "
-        "The last column ranks by degree alone (random / matched). The gate beats a fixed weight on all 20 graph, encoder and negative-set "
-        "combinations (95\\% paired bootstrap intervals exclude zero). By the same test (differences whose interval includes zero are inconclusive), a fixed weight with a popularity prior beats the gate in 2 of 20, both "
-        "Spectral-PPR on dense WikiCS and BookHis with random negatives; with the same prior added to both rules, the gate beats the fixed weight in 18 of 20 and is inconclusive in 2.}\n"
+        "The last column ranks by degree alone (random / matched). The gate beats a constant weight on all 20 graph, encoder and negative-set "
+        "combinations (95\\% paired bootstrap intervals exclude zero). By the same test (differences whose interval includes zero are inconclusive), a constant weight with a popularity prior beats the gate in 2 of 20, both "
+        "Spectral-PPR on dense WikiCS and BookHis with random negatives; with the same prior added to both rules, the gate beats the constant weight in 18 of 20 and is inconclusive in 2.}\n"
         "\\label{tab:gate_ablation}\n\\footnotesize\n\\setlength{\\tabcolsep}{3.5pt}\n\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{llrrrrrrrrrrc}\n\\toprule\n"
         " & & \\multicolumn{5}{c}{500 random negatives} & \\multicolumn{5}{c}{100 degree-matched negatives} & Degree only \\\\\n"

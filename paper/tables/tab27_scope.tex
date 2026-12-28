@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\caption{What each headline count covers. ``Whole-query'' intervals resample new nodes with their test edges (95\% bootstrap); ``seed-level'' intervals are 95\% $t$-intervals over the per-seed differences. Seed-level intervals cover redrawing the split and refitting; neither covers new graphs.}
+\label{tab:scope}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{4.3cm}}
+\toprule
+Result & Graphs & Structural scores & Seeds & Candidates and interval \\
+\midrule
+Gate vs.\ constant weight; vs.\ constant weight + prior & 5 random-split graphs & 6 (counts of 25 omit LEAP) & 10 & full catalog; whole-query and seed-level \\
+Recall@10/100 and NDCG@10/100 & 5 random-split graphs & 6 & 10 & full catalog; seed-level \\
+Isolate fallback, fitted fusions (Tables~\ref{tab:isolate}, \ref{tab:decomposition}, \ref{tab:df}) & 5 random-split graphs (Table~\ref{tab:isolate} also ogbn-arxiv) & 6 & 10 & full catalog (Table~\ref{tab:df} also degree-matched); whole-query \\
+Choosing the rule on validation (Table~\ref{tab:select}) & 5 random-split graphs; ogbn-arxiv & 6 & 10; arXiv 3 & full catalog; whole-query and seed-level \\
+Validation budget (Table~\ref{tab:budget}) & 5 random-split graphs & 6 & 10, 3 draws & full catalog; means only, no intervals \\
+SPARC and the MLP map (Table~\ref{tab:sparc}) & 5 random-split graphs & 3 & 10 & full catalog; whole-query \\
+Exact-degree candidates (Table~\ref{tab:exact_subset}) & 5 graphs, covered edges only & 2 (\method); 5 by degree & 10 & 100 negatives of the same degree; whole-query, seed-level by degree \\
+ogbn-arxiv (Table~\ref{tab:chrono3}) & 3 cutoffs + random split & 6 & 3 & full catalog; whole-query \\
+Text encoders and later sections (Section~\ref{sec:text_encoders} on) & 5 graphs; WebKB, Amazon-ratings & \method & 3; WebKB 5 & 500 random (100 on WebKB); std over seeds \\
+\bottomrule
+\end{tabular}
+\end{table*}

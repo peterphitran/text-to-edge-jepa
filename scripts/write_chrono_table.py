@@ -33,20 +33,20 @@ def main() -> None:
     gate_row("Text + degree prior", "SIGReg-JEPA", "Text + degree prior")
     rows.append(("\\midrule", []))
     for enc, short in [("SIGReg-JEPA", "SIGReg"), ("Spectral-PPR", "Spectral")]:
-        gate_row(f"{short} + fixed $w$", enc, "Fixed w")
+        gate_row(f"{short} + constant $w$", enc, "Fixed w")
         gate_row(f"{short} + gate", enc, "Degree gate")
-        gate_row(f"{short} + fixed $w$ + prior", enc, "Fixed w + degree prior")
+        gate_row(f"{short} + constant $w$ + prior", enc, "Fixed w + degree prior")
         gate_row(f"{short} + gate + prior", enc, "Degree gate + degree prior")
     rows.append(("\\midrule", []))
     tower = s["tower"]
-    for label, key in [("Two-tower", "Two-Tower (tuned) [Pure]"), ("Two-tower + fixed $w$", "Two-Tower (tuned) + Text [Fused]"),
+    for label, key in [("Two-tower", "Two-Tower (tuned) [Pure]"), ("Two-tower + constant $w$", "Two-Tower (tuned) + Text [Fused]"),
                        ("Two-tower + gate", "Two-Tower (tuned) + Text [Degree-adaptive]")]:
         m = tower[key]["mrr"]
         STDS.append(m["std"])
         rows.append((label, [m["mean"], DASH, DASH, DASH]))
     for name, key, methods in [
-        ("DEAL", "deal", [("", "DEAL"), (" + fixed $w$", "DEAL cross + fixed w"), (" + gate", "DEAL cross + degree gate")]),
-        ("LEAP", "leap", [("", "LEAP"), (" + fixed $w$", "LEAP + fixed w"), (" + gate$_{\\text{wide}}$", "LEAP + degree gate (wide tau0)")]),
+        ("DEAL", "deal", [("", "DEAL"), (" + constant $w$", "DEAL cross + fixed w"), (" + gate", "DEAL cross + degree gate")]),
+        ("LEAP", "leap", [("", "LEAP"), (" + constant $w$", "LEAP + fixed w"), (" + gate$_{\\text{wide}}$", "LEAP + degree gate (wide tau0)")]),
     ]:
         for suffix, m in methods:
             rows.append((name + suffix, [fmt(s[key]["random"], m), fmt(s[key]["matched"], m), DASH, DASH]))

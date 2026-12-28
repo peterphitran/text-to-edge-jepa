@@ -37,7 +37,7 @@ def main() -> None:
         "\\begin{table}[t]\n\\centering\n"
         "\\caption{Tuned two-tower text baseline on the Table~\\ref{tab:main_results} splits (MRR, 3 seeds, 500 negatives; Hits@10 / ROC-AUC in "
         "parentheses). One MLP tower over frozen text embeddings is trained on $E_{\\mathrm{obs}}$ with InfoNCE or BCE; loss, width, learning "
-        "rate and stopping epoch are chosen per seed on validation cold-start MRR. ``Fixed $w$'' fuses its calibrated score with text cosine at "
+        "rate and stopping epoch are chosen per seed on validation cold-start MRR. ``Constant $w$'' fuses its calibrated score with text cosine at "
         "one weight chosen on validation; ``degree'' uses \\method's rule $w = d/(d+\\tau_0)$ with $\\tau_0$ chosen on validation from the same "
         "grid. All columns except the last are rerun together in one script. With the same degree-adaptive fusion, the supervised tower comes "
         "within 0.014 MRR of fused SIGReg-JEPA on Cora and CiteSeer and beats it on PubMed, WikiCS and BookHis. "
@@ -46,7 +46,7 @@ def main() -> None:
         "\\begin{tabular}{llrrrrrrr}\n\\toprule\n"
         " & & & \\multicolumn{3}{c}{Two-tower} & \\multicolumn{2}{c}{SIGReg-JEPA} & Spectral-PPR \\\\\n"
         "\\cmidrule(lr){4-6}\\cmidrule(lr){7-8}\n"
-        "Dataset & Encoder & Text cos. & Alone & Fused (fixed $w$) & Fused (degree) & Structure & Fused & Fused$^{\\ast}$ \\\\\n\\midrule\n"
+        "Dataset & Encoder & Text cos. & Alone & Fused (constant $w$) & Fused (degree) & Structure & Fused & Fused$^{\\ast}$ \\\\\n\\midrule\n"
         + "\n".join(lines)
         + "\n\\bottomrule\n\\end{tabular}}\n\\end{table}\n"
     )

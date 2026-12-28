@@ -1,6 +1,6 @@
 \begin{table}[t]
 \centering
-\caption{Tuned two-tower text baseline on the Table~\ref{tab:main_results} splits (MRR, 3 seeds, 500 negatives; Hits@10 / ROC-AUC in parentheses). One MLP tower over frozen text embeddings is trained on $E_{\mathrm{obs}}$ with InfoNCE or BCE; loss, width, learning rate and stopping epoch are chosen per seed on validation cold-start MRR. ``Fixed $w$'' fuses its calibrated score with text cosine at one weight chosen on validation; ``degree'' uses \method's rule $w = d/(d+\tau_0)$ with $\tau_0$ chosen on validation from the same grid. All columns except the last are rerun together in one script. With the same degree-adaptive fusion, the supervised tower comes within 0.014 MRR of fused SIGReg-JEPA on Cora and CiteSeer and beats it on PubMed, WikiCS and BookHis. $^{\ast}$Fused Spectral-PPR copied from Table~\ref{tab:main_results}.}
+\caption{Tuned two-tower text baseline on the Table~\ref{tab:main_results} splits (MRR, 3 seeds, 500 negatives; Hits@10 / ROC-AUC in parentheses). One MLP tower over frozen text embeddings is trained on $E_{\mathrm{obs}}$ with InfoNCE or BCE; loss, width, learning rate and stopping epoch are chosen per seed on validation cold-start MRR. ``Constant $w$'' fuses its calibrated score with text cosine at one weight chosen on validation; ``degree'' uses \method's rule $w = d/(d+\tau_0)$ with $\tau_0$ chosen on validation from the same grid. All columns except the last are rerun together in one script. With the same degree-adaptive fusion, the supervised tower comes within 0.014 MRR of fused SIGReg-JEPA on Cora and CiteSeer and beats it on PubMed, WikiCS and BookHis. $^{\ast}$Fused Spectral-PPR copied from Table~\ref{tab:main_results}.}
 \label{tab:two_tower}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -9,7 +9,7 @@
 \toprule
  & & & \multicolumn{3}{c}{Two-tower} & \multicolumn{2}{c}{SIGReg-JEPA} & Spectral-PPR \\
 \cmidrule(lr){4-6}\cmidrule(lr){7-8}
-Dataset & Encoder & Text cos. & Alone & Fused (fixed $w$) & Fused (degree) & Structure & Fused & Fused$^{\ast}$ \\
+Dataset & Encoder & Text cos. & Alone & Fused (constant $w$) & Fused (degree) & Structure & Fused & Fused$^{\ast}$ \\
 \midrule
 Cora & SBERT & 0.341 & 0.366 & 0.370 & 0.384 \scriptsize(0.610 / 0.934) & 0.287 & 0.397 \scriptsize(0.625 / 0.943) & \textbf{0.402} \\
 CiteSeer & SBERT & 0.438 & 0.458 & 0.471 & 0.478 \scriptsize(0.755 / 0.968) & 0.310 & \textbf{0.483} \scriptsize(0.760 / 0.967) & \textbf{0.483} \\

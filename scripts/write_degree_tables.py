@@ -61,7 +61,7 @@ def matched_table(m: dict) -> str:
     return (
         "\\begin{table}[t]\n\\centering\n"
         "\\caption{Random versus degree-matched negatives (MRR, random / matched; SBERT, SIGReg-JEPA, 100 negatives per test edge, so values exceed Table~\\ref{tab:degree_breakdown}). "
-        "Matched negatives are drawn from the at least 300 observed nodes whose observed degree is closest to $u$'s, excluding true neighbors. "
+        "Matched negatives are 100 per edge, drawn uniformly from a pool of at least 300 observed nodes whose observed degree is closest to $u$'s, excluding true neighbors (Appendix~\\ref{app:details}). "
         "Popularity ranks candidates by observed degree. Matching removes most of the popularity signal; fused scoring stays above text on every graph.}\n"
         "\\label{tab:degree_matched}\n\\footnotesize\n\\setlength{\\tabcolsep}{3pt}\n"
         "\\resizebox{\\columnwidth}{!}{%\n\\begin{tabular}{lrrrr}\n\\toprule\n"

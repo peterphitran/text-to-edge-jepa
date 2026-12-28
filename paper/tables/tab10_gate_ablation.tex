@@ -1,6 +1,6 @@
 \begin{table*}[t]
 \centering
-\caption{Is the degree gate needed? MRR with the component scores, calibration, validation edges and candidate sets held fixed (SBERT, 3 seeds, up to 3{,}000 test edges per seed; 500 random or 100 degree-matched negatives). Only the rule that combines the calibrated structure and text scores changes. Fixed $w$ uses one weight for every candidate, chosen on validation; the gate is \method's $w = d_u/(d_u+\tau_0)$; ``+ prior'' adds $\beta \log(1+d_u)$, an explicit popularity term, with $\beta$ chosen on validation. The last column ranks by degree alone (random / matched). The gate beats a fixed weight on all 20 graph, encoder and negative-set combinations (95\% paired bootstrap intervals exclude zero). By the same test (differences whose interval includes zero are inconclusive), a fixed weight with a popularity prior beats the gate in 2 of 20, both Spectral-PPR on dense WikiCS and BookHis with random negatives; with the same prior added to both rules, the gate beats the fixed weight in 18 of 20 and is inconclusive in 2.}
+\caption{Is the degree gate needed? MRR with the component scores, calibration, validation edges and candidate sets held fixed (SBERT, 3 seeds, up to 3{,}000 test edges per seed; 500 random or 100 degree-matched negatives). Only the rule that combines the calibrated structure and text scores changes. Constant $w$ uses one weight for every candidate, chosen on validation; the gate is \method's $w = d_u/(d_u+\tau_0)$; ``+ prior'' adds $\beta \log(1+d_u)$, an explicit popularity term, with $\beta$ chosen on validation. The last column ranks by degree alone (random / matched). The gate beats a constant weight on all 20 graph, encoder and negative-set combinations (95\% paired bootstrap intervals exclude zero). By the same test (differences whose interval includes zero are inconclusive), a constant weight with a popularity prior beats the gate in 2 of 20, both Spectral-PPR on dense WikiCS and BookHis with random negatives; with the same prior added to both rules, the gate beats the constant weight in 18 of 20 and is inconclusive in 2.}
 \label{tab:gate_ablation}
 \footnotesize
 \setlength{\tabcolsep}{3.5pt}
@@ -9,7 +9,7 @@
 \toprule
  & & \multicolumn{5}{c}{500 random negatives} & \multicolumn{5}{c}{100 degree-matched negatives} & Degree only \\
 \cmidrule(lr){3-7}\cmidrule(lr){8-12}
-Dataset & Structure & Text & Fixed $w$ & + prior & Gate & + prior & Text & Fixed $w$ & + prior & Gate & + prior & (random / matched) \\
+Dataset & Structure & Text & Constant $w$ & + prior & Gate & + prior & Text & Constant $w$ & + prior & Gate & + prior & (random / matched) \\
 \midrule
 Cora & SIGReg-JEPA & 0.341 & 0.357 & 0.366 & \textbf{0.397} & \textbf{0.397} & 0.518 & 0.557 & 0.575 & 0.595 & \textbf{0.596} & 0.076 / 0.095 \\
  & Spectral-PPR & 0.341 & 0.359 & 0.367 & 0.402 & \textbf{0.404} & 0.518 & 0.548 & 0.567 & 0.590 & \textbf{0.592} &  \\

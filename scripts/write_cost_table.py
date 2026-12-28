@@ -45,7 +45,8 @@ def main() -> None:
         e = [r["leap_trained_epochs"] for r in runs(k, "leap_trained_epochs")]
         return f"{min(e):,}--{max(e):,}".replace(",", "{,}") if min(e) != max(e) else f"{e[0]:,}".replace(",", "{,}")
 
-    sizes = " & ".join(f"{n:,} / {int(np.mean([r['obs_edges'] for r in d[k]])):,}".replace(",", "{,}") for k, _, n in GRAPHS)
+    nodes = " & ".join(f"{n:,}".replace(",", "{,}") for _, _, n in GRAPHS)
+    edges = " & ".join(f"{int(np.mean([r['obs_edges'] for r in d[k]])):,}".replace(",", "{,}") for k, _, _ in GRAPHS)
     tex = (
         "\\begin{table*}[t]\n\\centering\n"
         "\\caption{Training cost with SBERT text (wall-clock seconds on one NVIDIA L4 GPU after warm-up, mean $\\pm$ std over 3 splits). "
@@ -59,7 +60,7 @@ def main() -> None:
         "\\label{tab:cost}\n\\footnotesize\n\\setlength{\\tabcolsep}{4pt}\n"
         "\\begin{tabular}{l" + "r" * len(GRAPHS) + "}\n\\toprule\n"
         " & " + " & ".join(name for _, name, _ in GRAPHS) + " \\\\\n\\midrule\n"
-        f"Nodes / observed edges & {sizes} \\\\\n\\midrule\n"
+        f"Nodes & {nodes} \\\\\nObserved edges & {edges} \\\\\n\\midrule\n"
         + "\n".join([
             row("Spectral-PPR", "spectral_seconds"),
             row("SIGReg-JEPA", "sigreg_seconds"),

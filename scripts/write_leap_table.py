@@ -33,15 +33,15 @@ def cells(block: dict) -> list[str]:
 def main() -> None:
     s = json.loads((ROOT / "outputs/leap_comparison.json").read_text())
     rows = [f"{name} & " + " & ".join(cells(s[ds]["random"]) + cells(s[ds]["matched"])) + " \\\\" for ds, name in NAMES.items()]
-    head = "Text & LEAP & + fixed $w$ & + gate & + gate$_{\\text{wide}}$ & SIGReg & Spectral"
+    head = "Text & LEAP & + constant $w$ & + gate & + gate$_{\\text{wide}}$ & SIGReg & Spectral"
     tex = (
         "\\begin{table*}[t]\n\\centering\n"
         "\\caption{\\method versus LEAP \\citep{samy2025leap} on identical strict splits and candidate sets (SBERT, MRR, 3 seeds, up to "
         "3{,}000 test edges per seed). LEAP is trained only on $E_{\\mathrm{obs}}$; anchor count, dropout, learning rate, training length "
         "(up to 10{,}000 epochs, checked every 25) and whether test nodes see all of $E_{\\mathrm{obs}}$ are chosen on validation. "
-        "``+ fixed $w$'' and ``+ gate'' fuse LEAP's score with text cosine, calibrated like \\method's scores, at one weight chosen on "
+        "``+ constant $w$'' and ``+ gate'' fuse LEAP's score with text cosine, calibrated like \\method's scores, at one weight chosen on "
         "validation or through \\method's degree gate with $\\tau_0$ from the usual grid (0.1 to 20); ``gate$_{\\text{wide}}$'' extends "
-        "that grid to 500. The last two columns are \\method's fused scores. Spectral-PPR is recomputed in each experiment, and its CiteSeer scores vary between runs by up to 0.005 MRR (here 0.482 random, against 0.483 in Table~\\ref{tab:gate_ablation}). $^{+}$/$^{-}$: the gate is above/below LEAP + fixed $w$ and "
+        "that grid to 500. The last two columns are \\method's fused scores. Spectral-PPR is recomputed in each experiment, and its CiteSeer scores vary between runs by up to 0.005 MRR (here 0.482 random, against 0.483 in Table~\\ref{tab:gate_ablation}). $^{+}$/$^{-}$: the gate is above/below LEAP + constant $w$ and "
         "the 95\\% bootstrap interval that resamples whole queries excludes zero. On PubMed, WikiCS and BookHis LEAP's selected epoch is "
         "within 1{,}000 of the cap on most seeds.}\n"
         "\\label{tab:leap}\n\\footnotesize\n\\setlength{\\tabcolsep}{3pt}\n\\resizebox{\\textwidth}{!}{%\n"

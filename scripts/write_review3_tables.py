@@ -2,7 +2,7 @@
 
   tab16_consolidated.tex   full-ranking MRR for every scorer and rule, random splits, one pipeline
   tab17_decomposition.tex  what degree-dependence buys: each rule against the shared logistic fusion
-  tab18_exact_subset.tex   gate minus fixed weight on the exact-degree-eligible edges, all candidate sets
+  tab18_exact_subset.tex   gate minus constant weight on the exact-degree-eligible edges, all candidate sets
   tab19_chrono.tex         chronological ogbn-arxiv, three cutoffs, every scorer, full ranking
   tab20_exposure.tex       top-100 share and Recall@100 by candidate degree, full ranking
   tab21_isolate.tex        is the gate's gain just the text fallback for isolated candidates?
@@ -27,8 +27,8 @@ CUTS = [("arxiv-2015", "2015"), ("arxiv-2016", "2016"), ("arxiv-2017", "2017"), 
 CHRONO = [d for d, _ in CUTS if d != "arxiv-random"]
 SCORERS = [("PGJ (SIGReg-JEPA)", "\\method{} (SIGReg-JEPA)"), ("PGJ (Spectral-PPR)", "\\method{} (Spectral-PPR)"), ("Two-tower", "Two-tower"),
            ("DEAL (cross)", "DEAL cross score"), ("DEAL (own)", "DEAL own score"), ("LEAP", "LEAP")]
-MAIN_RULES = [("Structure", "alone"), ("Fixed w", "fixed $w$"), ("Fixed w + prior", "fixed $w$ + prior"), ("Gate", "gate"), ("Gate + prior", "gate + prior")]
-DECOMP = [("Fixed w", "Fixed $w$ (grid)"), ("LR + log-degree offset", "+ degree offset"), ("LR + bucket offsets", "+ bucket offsets"),
+MAIN_RULES = [("Structure", "alone"), ("Fixed w", "constant $w$"), ("Fixed w + prior", "constant $w$ + prior"), ("Gate", "gate"), ("Gate + prior", "gate + prior")]
+DECOMP = [("Fixed w", "Constant $w$ (grid)"), ("LR + log-degree offset", "+ degree offset"), ("LR + bucket offsets", "+ bucket offsets"),
           ("LR + log-degree slopes", "+ degree slopes"), ("LR + bucket slopes", "+ bucket slopes"),
           ("LR + log-degree offset + slopes", "+ degree offset and slopes"), ("LR + bucket offsets + slopes", "+ bucket offsets and slopes"),
           ("Gate", "Degree gate"), ("Gate, bucket-centered", "Degree gate, bucket-centered")]
@@ -79,7 +79,7 @@ def consolidated(s: dict, datasets: list, path: str, caption: str, label: str, s
                 txt = r3(v) + (f"\\,$\\pm$\\,{r3(b['mrr'][rule]['std'])}" if rule.startswith("Gate") or rule == "Fixed w" else "")
                 if rule == "Gate":
                     txt += mark(pair(b, "Gate", "Fixed w"))
-                vals.append(f"\\textbf{{{txt}}}" if abs(v - best[j]) < 5e-4 else txt)
+                vals.append(f"\\textbf{{{txt}}}" if r3(v) == r3(best[j]) else txt)
             lines.append(f"{sc_name if i == 0 else ''} & {rname} & " + " & ".join(vals) + " \\\\")
     lines += ["\\bottomrule", "\\end{tabular}", "\\end{table*}"]
     (OUT / path).write_text("\n".join(lines) + "\n")
@@ -91,7 +91,7 @@ def decomposition(s: dict) -> None:
     lines = ["\\begin{table}[t]", "\\centering", "\\small",
              "\\caption{What degree dependence adds, on the five random-split graphs and six structural scores (30 cases). Every rule fuses the same "
              "calibrated structure and text z-scores and is fit on the same validation edges. The reference is a logistic regression on the two "
-             "scores (a fixed weight fit by log loss); the rows add a degree-dependent intercept (offset), degree-dependent score coefficients "
+             "scores (a constant weight fit by log loss); the rows add a degree-dependent intercept (offset), degree-dependent score coefficients "
              "(slopes), or both, as linear terms in $\\log(1+d_u)$ or one per degree bucket. Bucket-centered gate: the gate after removing each "
              "degree bucket's mean structure and text score on random validation pairs. $\\Delta$: mean MRR difference from the reference; "
              "W/I/L: cases where the 95\\% whole-query bootstrap interval of the pooled difference is above zero, includes zero (inconclusive), or is below zero.}",
@@ -121,7 +121,7 @@ def decomposition(s: dict) -> None:
 def exact_subset(s: dict) -> None:
     sets = [("random (exact subset)", "Random"), ("matched (exact subset)", "Matched"), ("exact", "Exact"), ("full (exact subset)", "Full")]
     lines = ["\\begin{table}[t]", "\\centering", "\\small",
-             "\\caption{Degree gate minus fixed weight, all on the same test edges: those whose existing endpoint has at least 100 observed "
+             "\\caption{Degree gate minus constant weight, all on the same test edges: those whose existing endpoint has at least 100 observed "
              "non-neighbors of exactly its degree (coverage). Mean over " + str(NSEEDS) + " seeds; \\textsuperscript{+} and \\textsuperscript{$-$} mark 95\\% "
              "whole-query bootstrap intervals above or below zero, other differences are inconclusive. Median $d_u$: on the eligible edges / on all test edges.}",
              "\\label{tab:exact_subset}", "\\begin{tabular}{llcc" + "c" * len(sets) + "}", "\\toprule",
@@ -143,11 +143,11 @@ def exact_subset(s: dict) -> None:
 
 
 def exposure(s: dict, datasets: list) -> None:
-    rules = [("Text", "Text"), ("Text + prior", "Text + prior"), ("Fixed w", "Fixed $w$"), ("Gate", "Gate")]
+    rules = [("Text", "Text"), ("Text + prior", "Text + prior"), ("Fixed w", "Constant $w$"), ("Fixed w + prior", "Constant $w$ + prior"), ("Gate", "Gate"), ("Selected", "Selected")]
     lines = ["\\begin{table}[t]", "\\centering", "\\small",
              "\\caption{Who gets shown under full ranking, by the candidate's observed degree $d_u$ (\\method{} Spectral-PPR, mean over " + str(NSEEDS) + " seeds on PubMed and WikiCS and 3 on arXiv). "
              "Top-100 share: fraction of each new node's top 100 slots given to candidates in the bucket. Recall@100: fraction of the true "
-             "neighbors in the bucket that reach a new node's top 100. Catalog: share of observed nodes in the bucket.}",
+             "neighbors in the bucket that reach a new node's top 100. Catalog: share of observed nodes in the bucket. Selected: the rule validation picks on each split among the gate, Constant $w$ and Constant $w$ + prior.}",
              "\\label{tab:exposure}", "\\begin{tabular}{ll" + "c" * len(BUCKETS) + "}", "\\toprule",
              "Graph & & " + " & ".join(f"$d_u = {b}$" for b in BUCKETS) + " \\\\", "\\midrule"]
     for d, dn in datasets:
@@ -225,18 +225,18 @@ def df_table(s: dict) -> None:
 
 
 def select_table(s: dict) -> None:
-    comps = [("Selected", "Gate", "selected $-$ gate"), ("Selected", "Fixed w", "selected $-$ fixed $w$"),
-             ("Selected", "Fixed w + prior", "selected $-$ fixed $w$ + prior"),
+    comps = [("Selected", "Gate", "selected $-$ gate"), ("Selected", "Fixed w", "selected $-$ constant $w$"),
+             ("Selected", "Fixed w + prior", "selected $-$ constant $w$ + prior"),
              ("Selected [full-val]", "Gate [full-val]", "selected $-$ gate, full-ranking validation"),
-             ("Selected [full-val]", "Fixed w + prior [full-val]", "selected $-$ fixed $w$ + prior, full-ranking validation"),
+             ("Selected [full-val]", "Fixed w + prior [full-val]", "selected $-$ constant $w$ + prior, full-ranking validation"),
              ("Gate, bucket-standardized", "Gate", "bucket-standardized gate $-$ gate"),
-             ("Gate, bucket-standardized", "Fixed w", "bucket-standardized gate $-$ fixed $w$")]
+             ("Gate, bucket-standardized", "Fixed w", "bucket-standardized gate $-$ constant $w$")]
     graphs = [d for d, _ in GRAPHS if d in s]
     nl = [sc for sc, _ in SCORERS if sc != "LEAP"]
     cols = [(graphs, nl, "full", "Random splits"), (graphs, ["LEAP"], "full", "LEAP"),
             ([d for d in CHRONO if d in s], [sc for sc, _ in SCORERS], "full", "arXiv cutoffs")]
     comp_table(s, comps, cols, "tab25_select.tex",
-               "Can validation choose the rule? Selected: on each split, whichever of the gate, the fixed weight and the fixed weight plus the "
+               "Can validation choose the rule? Selected: on each split, whichever of the gate, the constant weight and the constant weight plus the "
                "popularity prior has the highest validation MRR (against 200 random non-neighbors, or on full ranking of 1{,}000 validation queries). "
                "Bucket-standardized gate: the gate after centering and scaling each score within each degree bucket by its non-neighbor mean and "
                "standard deviation on random validation pairs. Full ranking; random-split columns as in Table~\\ref{tab:df}, arXiv: three "
@@ -245,9 +245,9 @@ def select_table(s: dict) -> None:
 
 def isolate(s: dict) -> None:
     """Gate against 'text for isolated candidates, one constant weight for the rest', with and without the prior."""
-    comps = [("Isolate fallback", "Fixed w", "Isolate fallback $-$ fixed $w$"),
+    comps = [("Isolate fallback", "Fixed w", "Isolate fallback $-$ constant $w$"),
              ("Gate", "Isolate fallback", "Gate $-$ isolate fallback"),
-             ("Isolate fallback + prior", "Fixed w + prior", "Isolate fallback + prior $-$ fixed $w$ + prior"),
+             ("Isolate fallback + prior", "Fixed w + prior", "Isolate fallback + prior $-$ constant $w$ + prior"),
              ("Gate + prior", "Isolate fallback + prior", "Gate + prior $-$ isolate fallback + prior"),
              ("Gate", "Isolate fallback + prior", "Gate $-$ isolate fallback + prior")]
     graphs = [d for d, _ in GRAPHS if d in s]
@@ -319,7 +319,7 @@ def main() -> None:
                  "Full-ranking MRR from one pipeline: every structural score is calibrated on random pairs, fused with text cosine by the same rules "
                  "and grids ($w \\in \\{0, 0.05, \\dots, 1\\}$, $\\tau_0 \\in \\{0.1, \\dots, 500\\}$, popularity weight $\\beta$ on $\\log(1+d_u)$), "
                  "chosen on the same validation edges, and ranked against every observed node (filtered). Mean over " + str(NSEEDS) + " seeds; $\\pm$: standard deviation "
-                 "over seeds; \\textsuperscript{+} / \\textsuperscript{$-$}: gate above or below the fixed weight with a 95\\% whole-query bootstrap interval "
+                 "over seeds; \\textsuperscript{+} / \\textsuperscript{$-$}: gate above or below the constant weight with a 95\\% whole-query bootstrap interval "
                  "that excludes zero. Bold: best in column.", "tab:consolidated")
     consolidated(s, CUTS, "tab19_chrono.tex",
                  "ogbn-arxiv, full-ranking MRR. Year columns: papers up to the cutoff year are observed, the next year's papers are validation nodes "
