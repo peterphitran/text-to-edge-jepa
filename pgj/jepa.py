@@ -1,4 +1,4 @@
-"""The two JEPAs, and the rotation that lines them up.
+"""The two JEPAs, one that reads text and one that reads edges.
 
 Each JEPA is trained on its own. Its loss pulls the embeddings of two connected (or nearby) nodes together, SIGReg keeps all
 embeddings spread out, and, optionally, negative edges ask it to score a real pair above random unconnected nodes.
@@ -6,7 +6,7 @@ embeddings spread out, and, optionally, negative edges ask it to score a real pa
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import numpy as np
 import scipy.sparse as sps
@@ -14,20 +14,46 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-DIM, HIDDEN, BATCH = 128, 512, 2048
-MAX_EPOCHS, CHECK_EVERY, PATIENCE = 800, 5, 8  # stop after 8 checks without a better validation score
-DIRECTIONS, NEGATIVES, TEMPERATURE = 128, 256, 0.1
+from pgj.common import DEVICE, DIM, on_device, to_numpy, unit
+from pgj.training import BATCH, DROPOUT, Fit, embed_in_batches, fit, mlp
+
+HIDDEN = 512
+PLAIN_PREDICTOR_HIDDEN = 256
+NEIGHBOR_DROPOUT = 0.5  # share of a node's neighbor list that is dropped in training
+MAX_EPOCHS = 800
+MIN_STEPS, MAX_STEPS = 8, 60  # batches per epoch; in between, one pass over the edges
+
+SIGREG_DIRECTIONS = 128
+SIGREG_RANGE, SIGREG_POINTS = 5.0, 17  # where the Epps-Pulley test is evaluated, as LeJEPA recommends
+
+NEGATIVES = 256  # shared by all pairs of a batch
+TEMPERATURE = 0.1
+
+PAIR_SOURCES = ("edges", "walks")  # what counts as two nodes that belong together
+WALK_CONTINUE = 0.85  # chance that a random walk takes another step
+WALK_MAX_STEPS = 8
 
 
-def mlp(inputs: int, hidden: int, outputs: int) -> nn.Module:
-    return nn.Sequential(nn.Linear(inputs, hidden), nn.GELU(), nn.Dropout(0.1), nn.Linear(hidden, outputs)).to(DEVICE)
+class TextEncoder(nn.Module):
+    """Reads a node's text: a small network on top of its frozen SBERT embedding."""
+
+    def __init__(self, text: torch.Tensor, obs: np.ndarray) -> None:
+        super().__init__()
+        self.text, self.text_obs = text, text[on_device(obs)]
+        self.body = mlp(text.shape[1], HIDDEN, DIM)
+
+    def forward(self, positions: torch.Tensor) -> torch.Tensor:
+        return self.body(self.text_obs[positions])
+
+    def embed_all(self) -> torch.Tensor:
+        """Every node of the graph, new ones included."""
+        return embed_in_batches(self.body, self.text)
 
 
 class EdgeEncoder(nn.Module):
     """Reads a node's list of neighbors: every existing node has a learned vector, and a node combines its neighbors' vectors.
 
-    Half of the list is dropped at random in training. A node never sees its own vector or any text.
+    A node never sees its own vector or any text.
     """
 
     def __init__(self, adj: sps.csr_matrix) -> None:
@@ -37,13 +63,20 @@ class EdgeEncoder(nn.Module):
         self.index = torch.as_tensor(np.stack([coo.row, coo.col]), dtype=torch.long, device=DEVICE)
         self.weight = torch.as_tensor(1 / np.sqrt(deg[coo.row] * deg[coo.col]), dtype=torch.float32, device=DEVICE)
         self.vectors = nn.Parameter(torch.randn(self.n, HIDDEN, device=DEVICE) / HIDDEN**0.5)
-        self.out = nn.Sequential(nn.LayerNorm(HIDDEN), nn.GELU(), nn.Dropout(0.1), nn.Linear(HIDDEN, DIM)).to(DEVICE)
+        self.out = nn.Sequential(nn.LayerNorm(HIDDEN), nn.GELU(), nn.Dropout(DROPOUT), nn.Linear(HIDDEN, DIM)).to(
+            DEVICE
+        )
 
-    def forward(self, nodes: torch.Tensor, keep: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(self, positions: torch.Tensor, keep: torch.Tensor | None = None) -> torch.Tensor:
         """`keep` marks the edges that may be read (all by default)."""
-        w = self.weight if keep is None else self.weight * keep
-        a = torch.sparse_coo_tensor(self.index, F.dropout(w, 0.5, self.training), (self.n, self.n), check_invariants=False)
-        return self.out(torch.sparse.mm(a, self.vectors)[nodes])
+        weight = self.weight if keep is None else self.weight * keep
+        weight = F.dropout(weight, NEIGHBOR_DROPOUT, self.training)
+        neighbors = torch.sparse_coo_tensor(self.index, weight, (self.n, self.n), check_invariants=False)
+        return self.out(torch.sparse.mm(neighbors, self.vectors)[positions])
+
+    def embed_all(self, keep: torch.Tensor | None = None) -> torch.Tensor:
+        """Every existing node."""
+        return self(torch.arange(self.n, device=DEVICE), keep)
 
 
 def sigreg(z: torch.Tensor) -> torch.Tensor:
@@ -51,159 +84,129 @@ def sigreg(z: torch.Tensor) -> torch.Tensor:
 
     Epps-Pulley test: compares the characteristic function of each projection with that of N(0, 1).
     """
-    proj = z @ F.normalize(torch.randn(z.shape[1], DIRECTIONS, device=z.device), dim=0)
-    grid = torch.linspace(-5.0, 5.0, 17, device=z.device)
-    step, t = float(grid[1] - grid[0]), grid[grid > 0]  # the integrand is even and zero at t = 0
+    projected = z @ F.normalize(torch.randn(z.shape[1], SIGREG_DIRECTIONS, device=z.device), dim=0)
+    grid = torch.linspace(-SIGREG_RANGE, SIGREG_RANGE, SIGREG_POINTS, device=z.device)
+    step, t = (
+        float(grid[1] - grid[0]),
+        grid[grid > 0],
+    )  # the two halves are equal and t = 0 adds nothing, so use one half twice
     target = torch.exp(-0.5 * t * t)
-    angles = proj[..., None] * t
+    angles = projected[..., None] * t
     gap = (torch.cos(angles).mean(0) - target) ** 2 + torch.sin(angles).mean(0) ** 2
     return len(z) * (gap * 2 * target * step).sum(-1).mean()
 
 
-def negative_loss(zu, zv, zn, u, v, neg, known, n) -> torch.Tensor:
-    """Cross-entropy of the real pair (u, v) among random nodes. Nodes that are u, v or linked to u don't count."""
-    zu, zv, zn = (F.normalize(z, dim=1) for z in (zu, zv, zn))
-    key = u[:, None] * n + neg[None]
-    linked = known[torch.searchsorted(known, key).clamp(max=len(known) - 1)] == key
-    s = (zu @ zn.T / TEMPERATURE).masked_fill(linked | (neg[None] == u[:, None]) | (neg[None] == v[:, None]), -torch.inf)
-    return F.cross_entropy(torch.cat([(zu * zv).sum(1, keepdim=True) / TEMPERATURE, s], 1), torch.zeros(len(u), dtype=torch.long, device=u.device))
+def negative_loss(
+    anchor: torch.Tensor, positive: torch.Tensor, negatives: torch.Tensor, excluded: torch.Tensor
+) -> torch.Tensor:
+    """Cross-entropy of each real pair among random nodes. excluded[i, j]: negative j doesn't count for pair i."""
+    anchor, positive, negatives = (F.normalize(z, dim=1) for z in (anchor, positive, negatives))
+    real = (anchor * positive).sum(1, keepdim=True) / TEMPERATURE
+    fake = (anchor @ negatives.T / TEMPERATURE).masked_fill(excluded, -torch.inf)
+    real_column = torch.zeros(len(real), dtype=torch.long, device=real.device)
+    return F.cross_entropy(torch.cat([real, fake], 1), real_column)
+
+
+class EdgeLookup:
+    """Tells which of many (node, node) pairs are connected, with a binary search over all edges."""
+
+    def __init__(self, adj: sps.csr_matrix) -> None:
+        coo = adj.tocoo()
+        self.n = adj.shape[0]
+        self.keys = on_device(np.sort(coo.row.astype(np.int64) * self.n + coo.col))
+
+    def connected(self, u: torch.Tensor, others: torch.Tensor) -> torch.Tensor:
+        """[len(u), len(others)] whether each u has an edge to each of the others."""
+        key = u[:, None] * self.n + others[None]
+        return self.keys[torch.searchsorted(self.keys, key).clamp(max=len(self.keys) - 1)] == key
 
 
 def random_walk_pairs(adj: sps.csr_matrix, count: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Start and end of random walks of 1 to 8 steps; after each step a walk goes on with probability 0.85."""
+    """Start and end of random walks of 1 to WALK_MAX_STEPS steps."""
     deg = np.diff(adj.indptr)
     start = np.where(deg > 0)[0]
     u = rng.choice(start, size=count, p=deg[start] / deg[start].sum())
-    v, steps = u.copy(), np.minimum(rng.geometric(p=1.0 - 0.85, size=count), 8)
-    for step in range(1, 9):
-        on = steps >= step
-        if not on.any():
-            break
-        v[on] = adj.indices[adj.indptr[v[on]] + (rng.random(on.sum()) * deg[v[on]]).astype(np.int64)]
+    v, length = u.copy(), np.minimum(rng.geometric(p=1.0 - WALK_CONTINUE, size=count), WALK_MAX_STEPS)
+    for step in range(1, length.max() + 1):
+        walking = length >= step
+        choice = (rng.random(walking.sum()) * deg[v[walking]]).astype(np.int64)
+        v[walking] = adj.indices[adj.indptr[v[walking]] + choice]
     return u, v
 
 
+class BatchSampler:
+    """Draws an epoch of batches: pairs (u, v) that belong together, and random existing nodes r. All are positions in `obs`."""
+
+    def __init__(self, adj: sps.csr_matrix, source: str, seed: int) -> None:
+        coo = adj.tocoo()
+        self.adj, self.source, self.rng = adj, source, np.random.default_rng(seed)
+        self.edges = np.stack([coo.row, coo.col], 1)
+        self.connected = on_device(np.where(np.diff(adj.indptr) > 0)[0])
+        self.steps = int(np.clip(len(self.edges) // BATCH, MIN_STEPS, MAX_STEPS))
+
+    def _pairs(self, count: int) -> tuple[np.ndarray, np.ndarray]:
+        if self.source == "walks":
+            return random_walk_pairs(self.adj, count, self.rng)
+        return self.edges[self.rng.integers(0, len(self.edges), size=count)].T
+
+    def epoch(self) -> Iterator[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+        us, vs = (torch.as_tensor(p.copy(), dtype=torch.long, device=DEVICE) for p in self._pairs(self.steps * BATCH))
+        for u, v in zip(us.split(BATCH), vs.split(BATCH), strict=True):
+            yield u, v, self.connected[torch.randint(0, len(self.connected), (BATCH,), device=DEVICE)]
+
+
 def train_jepa(
-    make_net: Callable[[], nn.Module],
-    read: Callable[[nn.Module, torch.Tensor], torch.Tensor],
-    embed: Callable[[nn.Module], torch.Tensor],
+    make_net: Callable[[], TextEncoder | EdgeEncoder],
     adj: sps.csr_matrix,
-    connected: np.ndarray,
-    pairs: str,
+    source: str,
     sigreg_weight: float,
     lr: float,
     score: Callable[[np.ndarray], float],
     seed: int,
     negatives: bool,
-) -> tuple[float, np.ndarray, int, nn.Module]:
-    """Train one JEPA with early stopping. Returns its best validation score, embeddings, epoch and the network.
+) -> Fit:
+    """Train one JEPA. `source` is one of PAIR_SOURCES, and `score` rates the embeddings on validation edges."""
+    torch.manual_seed(seed)  # before the network is made, so its weights are reproducible
+    net, sampler, lookup = make_net(), BatchSampler(adj, source, seed), EdgeLookup(adj)
 
-    read(net, nodes) embeds some existing nodes, embed(net) embeds everything `score` needs. `pairs` is "edges" or "walks".
-    """
-    torch.manual_seed(seed)
-    net, rng = make_net(), np.random.default_rng(seed)
-    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
-    coo, n = adj.tocoo(), adj.shape[0]
-    edges = np.stack([coo.row, coo.col], 1)
-    known = torch.as_tensor(np.sort(edges[:, 0].astype(np.int64) * n + edges[:, 1]), device=DEVICE)
-    nodes = torch.as_tensor(connected, device=DEVICE)
-    steps = int(np.clip(len(edges) // BATCH, 8, 60))
-    best, state, bad = (-1.0, None, 0), None, 0
-    for epoch in range(1, MAX_EPOCHS + 1):
-        net.train()
-        if pairs == "edges":
-            pu, pv = edges[rng.integers(0, len(edges), size=steps * BATCH)].T
-        else:
-            pu, pv = random_walk_pairs(adj, steps * BATCH, rng)
-        pu, pv = (torch.as_tensor(p.copy(), dtype=torch.long, device=DEVICE) for p in (pu, pv))
-        for u, v in zip(pu.split(BATCH), pv.split(BATCH)):
-            r = nodes[torch.randint(0, len(nodes), (BATCH,), device=DEVICE)]
-            zu, zv, zr = read(net, torch.cat([u, v, r])).split(BATCH)
+    def epoch_losses() -> Iterator[torch.Tensor]:
+        for u, v, r in sampler.epoch():
+            zu, zv, zr = net(torch.cat([u, v, r])).split(BATCH)
             pull = F.mse_loss(zu, zv)
             if negatives:  # the first random nodes double as the negatives
-                pull = pull + negative_loss(zu, zv, zr[:NEGATIVES], u, v, r[:NEGATIVES], known, n)
-            loss = (1 - sigreg_weight) * pull + sigreg_weight * sigreg(zr)
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
-        if epoch % CHECK_EVERY == 0:
-            net.eval()
-            with torch.no_grad():
-                z = embed(net).cpu().numpy().astype(np.float64)
-            m = score(z)
-            if m > best[0]:
-                best, bad = (m, z, epoch), 0
-                state = {k: t.detach().clone() for k, t in net.state_dict().items()}
-            else:
-                bad += 1
-                if bad >= PATIENCE:
-                    break
-    net.load_state_dict(state)
-    return *best, net.eval()
+                neg = r[:NEGATIVES]
+                excluded = lookup.connected(u, neg) | (neg == u[:, None]) | (neg == v[:, None])
+                pull = pull + negative_loss(zu, zv, zr[:NEGATIVES], excluded)
+            yield (1 - sigreg_weight) * pull + sigreg_weight * sigreg(zr)
+
+    return fit(net, lr, epoch_losses, lambda: to_numpy(net.embed_all()), score, MAX_EPOCHS)
 
 
 def train_plain_jepa(
-    text: torch.Tensor, obs: np.ndarray, adj: sps.csr_matrix, connected: np.ndarray, pairs: str, sigreg_weight: float, lr: float,
-    score: Callable[[np.ndarray, np.ndarray], float], seed: int,
-) -> tuple[float, np.ndarray, np.ndarray]:
-    """The earlier version, closer to a standard JEPA: text only, with a predictor that guesses a connected node's embedding."""
-    torch.manual_seed(seed)
-    rng = np.random.default_rng(seed)
-    text_obs, nodes = text[torch.as_tensor(obs, device=DEVICE)], torch.as_tensor(connected, device=DEVICE)
-    encoder, predictor = mlp(text.shape[1], HIDDEN, DIM), mlp(DIM, 256, DIM)
-    opt = torch.optim.AdamW([*encoder.parameters(), *predictor.parameters()], lr=lr, weight_decay=1e-4)
-    coo = adj.tocoo()
-    edges = np.stack([coo.row, coo.col], 1)
-    steps = int(np.clip(len(edges) // BATCH, 8, 60))
-    best, bad = (-1.0, None, None), 0
-    for epoch in range(1, MAX_EPOCHS + 1):
-        encoder.train()
-        predictor.train()
-        if pairs == "edges":
-            pu, pv = edges[rng.integers(0, len(edges), size=steps * BATCH)].T
-        else:
-            pu, pv = random_walk_pairs(adj, steps * BATCH, rng)
-        pu, pv = (torch.as_tensor(p.copy(), dtype=torch.long, device=DEVICE) for p in (pu, pv))
-        for u, v in zip(pu.split(BATCH), pv.split(BATCH)):
-            r = nodes[torch.randint(0, len(nodes), (BATCH,), device=DEVICE)]
-            guess = predictor(encoder(text_obs[u]))
-            loss = (1 - sigreg_weight) * F.mse_loss(guess, encoder(text_obs[v])) + sigreg_weight * sigreg(encoder(text_obs[r]))
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
-        if epoch % CHECK_EVERY == 0:
-            encoder.eval()
-            predictor.eval()
-            with torch.no_grad():
-                z = torch.cat([encoder(b) for b in text.split(8192)])
-                old, new = (unit(t.cpu().numpy().astype(np.float64)) for t in (z, predictor(z)))
-            m = score(old, new)
-            if m > best[0]:
-                best, bad = (m, old, new), 0
-            else:
-                bad += 1
-                if bad >= PATIENCE:
-                    break
-    return best
+    text: torch.Tensor,
+    obs: np.ndarray,
+    adj: sps.csr_matrix,
+    source: str,
+    sigreg_weight: float,
+    lr: float,
+    score: Callable[[np.ndarray], float],
+    seed: int,
+) -> Fit:
+    """The earlier version, closer to a standard JEPA: text only, with a predictor that guesses a connected node's embedding.
 
-
-def fit_rotation(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """The rotation Q that brings a @ Q closest to b (orthogonal Procrustes)."""
-    u, _, vt = np.linalg.svd(a.T @ b)
-    return u @ vt
-
-
-def agreement(text: np.ndarray, edge: np.ndarray, seed: int) -> float:
-    """How often a node's rotated text embedding is closest to its own edge embedding.
-
-    The rotation is fitted on half of the nodes and tested on up to 1,000 of the others, so chance is about 0.1%.
+    Its embeddings are [2, n, DIM]: every node as an existing node, and as a new node (after the predictor).
     """
-    p = np.random.default_rng(seed).permutation(len(text))
-    fit, test = p[: len(p) // 2], p[len(p) // 2 :][:1000]
-    mt, me = text[fit].mean(0), edge[fit].mean(0)
-    x, y = unit((text[test] - mt) @ fit_rotation(text[fit] - mt, edge[fit] - me)), unit(edge[test] - me)
-    return float(np.mean((x @ y.T).argmax(1) == np.arange(len(test))))
+    torch.manual_seed(seed)
+    encoder, predictor = TextEncoder(text, obs), mlp(DIM, PLAIN_PREDICTOR_HIDDEN, DIM)
+    sampler = BatchSampler(adj, source, seed)
 
+    def epoch_losses() -> Iterator[torch.Tensor]:
+        for u, v, r in sampler.epoch():
+            guess = predictor(encoder(u))
+            yield (1 - sigreg_weight) * F.mse_loss(guess, encoder(v)) + sigreg_weight * sigreg(encoder(r))
 
-def unit(z: np.ndarray) -> np.ndarray:
-    return z / (np.linalg.norm(z, axis=1, keepdims=True) + 1e-12)
+    def embed() -> np.ndarray:
+        z = encoder.embed_all()
+        return np.stack([unit(to_numpy(z)), unit(to_numpy(predictor(z)))])
+
+    return fit(nn.ModuleList([encoder, predictor]), lr, epoch_losses, embed, score, MAX_EPOCHS)

@@ -11,8 +11,17 @@ dependencies = [
     "numpy>=2.5.5",
     "scipy>=1.18.1",
     "torch>=2.15.0",
-    "torch-geometric>=2.8.1",
+    "torch-geometric>=2.8.1",  # never imported, but torch.load needs it to open the datasets
 ]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]

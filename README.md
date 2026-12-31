@@ -10,11 +10,11 @@ Two JEPAs are trained separately on the same graph. One only reads each node's t
 |---|---|
 | 1. Split the nodes: 70% existing, 15% validation, 15% test. Validation and test nodes lose all their edges. | [`pgj/data.py`](pgj/data.py) |
 | 2. Train the text JEPA and the edge JEPA, each with SIGReg and negative edges. | [`pgj/jepa.py`](pgj/jepa.py) |
-| 3. Rotate the text embeddings onto the edge embeddings, using existing nodes. | [`pgj/jepa.py`](pgj/jepa.py) |
+| 3. Rotate the text embeddings onto the edge embeddings, using existing nodes. | [`pgj/align.py`](pgj/align.py) |
 | 4. Train a small network that starts from a node's rotated text and predicts a neighbor's edge embedding. | [`pgj/predictor.py`](pgj/predictor.py) |
 | 5. Mix the score with plain text similarity and rank all existing nodes. | [`pgj/evaluate.py`](pgj/evaluate.py) |
 
-[`pgj/deal.py`](pgj/deal.py) is a reimplementation of DEAL ([Hao et al., 2020](https://arxiv.org/abs/2007.08053)), the method it is compared with. [`scripts/run.py`](scripts/run.py) puts the steps together and chooses every setting on validation edges.
+[`pgj/deal.py`](pgj/deal.py) is a reimplementation of DEAL ([Hao et al., 2020](https://arxiv.org/abs/2007.08053)), the method it is compared with. [`pgj/methods.py`](pgj/methods.py) puts the steps together and chooses every setting on validation edges. [`pgj/training.py`](pgj/training.py) is the training loop they share.
 
 ## Results
 
@@ -28,7 +28,7 @@ Test MRR (higher is better), averaged over 10 random splits. "+ text" means mixe
 | WikiCS | 0.083 | 0.338 | 0.344 | 0.254 |
 | BookHis | 0.077 | 0.091 | 0.114 | 0.124 |
 
-The model beats DEAL on WikiCS and trails it on the other four graphs. `python scripts/summarize.py` prints this table and the others from the per-split scores in [`results/`](results).
+The model beats DEAL on WikiCS and trails it on the other four graphs. `uv run python scripts/summarize.py` prints this table and the others from the per-split scores in [`results/`](results).
 
 ## Run it
 
@@ -36,6 +36,7 @@ The model beats DEAL on WikiCS and trails it on the other four graphs. `python s
 uv sync
 uv run python scripts/run.py cora 0 ours     # one graph, one split, one method; downloads the data
 uv run python scripts/summarize.py           # tables from the saved scores
+uv run pytest                                # quick checks, no training
 ```
 
 Use a GPU. [`scripts/modal_run.py`](scripts/modal_run.py) runs the same thing on [Modal](https://modal.com), which needs its own install and account.

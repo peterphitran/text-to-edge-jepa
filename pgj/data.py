@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -10,9 +12,13 @@ import scipy.sparse as sps
 import torch
 from huggingface_hub import hf_hub_download
 
-GRAPHS = ["cora", "citeseer", "pubmed", "wikics", "bookhis"]
-REPO, REVISION = "Graph-COM/Text-Attributed-Graphs", "c9fc08d286d11f164ea8cb61ded3179d23037f05"
+REPO = "Graph-COM/Text-Attributed-Graphs"
+REVISION = "c9fc08d286d11f164ea8cb61ded3179d23037f05"
 DATA = Path(__file__).resolve().parent.parent / "data"
+
+EXISTING_SHARE, VAL_SHARE = 0.70, 0.15  # the rest are test nodes
+EXISTING, VAL, TEST = range(3)
+DROP_EDGES_SEED = 7000  # added to the split's seed
 
 
 @dataclass
@@ -27,50 +33,79 @@ class Split:
     test: np.ndarray  # [*, 2] held-out edges (existing u, new v) for the final score
     neighbors: list[set[int]]  # all true neighbors, only for filtering the rankings
 
-    @property
+    @cached_property
+    def position(self) -> np.ndarray:
+        """[n] where each node sits in `obs`; -1 for new nodes."""
+        position = np.full(self.n, -1, dtype=np.int64)
+        position[self.obs] = np.arange(len(self.obs))
+        return position
+
+    @cached_property
     def connected(self) -> np.ndarray:
         """Positions in `obs` of the existing nodes that have at least one edge."""
         return np.where(self.deg[self.obs] > 0)[0]
 
+    @cached_property
     def adjacency(self) -> sps.csr_matrix:
         """Edges between existing nodes, both directions, indexed by position in `obs`."""
-        loc = np.full(self.n, -1, dtype=np.int64)
-        loc[self.obs] = np.arange(len(self.obs))
-        a, b = loc[self.edges[:, 0]], loc[self.edges[:, 1]]
-        return sps.csr_matrix((np.ones(2 * len(a), dtype=np.float32), (np.r_[a, b], np.r_[b, a])), shape=(len(self.obs),) * 2)
+        a, b = self.position[self.edges].T
+        ones = np.ones(2 * len(a), dtype=np.float32)
+        return sps.csr_matrix((ones, (np.r_[a, b], np.r_[b, a])), shape=(len(self.obs), len(self.obs)))
 
 
-def download(graph: str) -> tuple[str, str]:
-    get = lambda name: hf_hub_download(REPO, f"{graph}/{name}.pt", repo_type="dataset", revision=REVISION, local_dir=str(DATA))  # noqa: E731
-    return get("processed_data"), get("sbert_x")
+def _load(graph: str, name: str):
+    path = hf_hub_download(REPO, f"{graph}/{name}.pt", repo_type="dataset", revision=REVISION, local_dir=str(DATA))
+    return torch.load(path, weights_only=False)
 
 
 def load_graph(graph: str) -> tuple[np.ndarray, np.ndarray]:
     """Undirected edges [E, 2] without self-loops or duplicates, and the frozen SBERT embedding of every node's text."""
-    data, text = (torch.load(p, weights_only=False) for p in download(graph))
-    e = data.edge_index.cpu().numpy()
-    e = np.stack([e.min(0), e.max(0)], 1)
-    return np.unique(e[e[:, 0] != e[:, 1]], axis=0), torch.as_tensor(text).cpu().float().numpy()
+    ends = _load(graph, "processed_data").edge_index.cpu().numpy()
+    edges = np.stack([ends.min(0), ends.max(0)], 1)
+    text = torch.as_tensor(_load(graph, "sbert_x")).cpu().float().numpy()
+    return np.unique(edges[edges[:, 0] != edges[:, 1]], axis=0), text
 
 
-def make_split(n: int, edges: np.ndarray, seed: int, keep_edges: float = 1.0) -> Split:
-    """70% existing, 15% validation, 15% test nodes. `keep_edges` < 1 drops edges between existing nodes at random."""
-    perm, a, b = np.random.default_rng(seed).permutation(n), round(n * 0.70), round(n * 0.15)
-    role = np.full(n, 2)
-    role[perm[:a]], role[perm[a:a + b]] = 0, 1
-    ru, rv = role[edges[:, 0]], role[edges[:, 1]]
-
-    def to_new(r):
-        return np.concatenate([edges[(ru == 0) & (rv == r)], edges[(ru == r) & (rv == 0)][:, ::-1]])
-
+def _neighbor_sets(n: int, edges: np.ndarray) -> list[set[int]]:
     neighbors: list[set[int]] = [set() for _ in range(n)]
     for u, v in edges.tolist():
         neighbors[u].add(v)
         neighbors[v].add(u)
-    kept = edges[(ru == 0) & (rv == 0)]
+    return neighbors
+
+
+def _drop_edges(edges: np.ndarray, keep: float, seed: int) -> np.ndarray:
+    kept = np.random.default_rng(seed).permutation(len(edges))[: round(keep * len(edges))]
+    return edges[np.sort(kept)]
+
+
+def make_split(n: int, edges: np.ndarray, seed: int, keep_edges: float = 1.0) -> Split:
+    """Assign every node a role at random. `keep_edges` < 1 drops edges between existing nodes at random."""
+    order = np.random.default_rng(seed).permutation(n)
+    n_existing, n_val = round(n * EXISTING_SHARE), round(n * VAL_SHARE)
+    role = np.full(n, TEST)
+    role[order[:n_existing]] = EXISTING
+    role[order[n_existing : n_existing + n_val]] = VAL
+    role_u, role_v = role[edges].T
+
+    def edges_to(new: int) -> np.ndarray:
+        """Edges between an existing and a new node, with the existing node first."""
+        forward = edges[(role_u == EXISTING) & (role_v == new)]
+        backward = edges[(role_u == new) & (role_v == EXISTING)]
+        return np.concatenate([forward, backward[:, ::-1]])
+
+    visible = edges[(role_u == EXISTING) & (role_v == EXISTING)]
     if keep_edges < 1:
-        kept = kept[np.sort(np.random.default_rng(seed + 7000).permutation(len(kept))[: round(keep_edges * len(kept))])]
-    return Split(n, np.where(role == 0)[0], kept, np.bincount(kept.ravel(), minlength=n), to_new(1), to_new(2), neighbors)
+        visible = _drop_edges(visible, keep_edges, seed + DROP_EDGES_SEED)
+    return Split(
+        n=n,
+        obs=np.where(role == EXISTING)[0],
+        edges=visible,
+        deg=np.bincount(visible.ravel(), minlength=n),
+        val=edges_to(VAL),
+        test=edges_to(TEST),
+        neighbors=_neighbor_sets(n, edges),
+    )
 
 
 def sample_negatives(pairs: np.ndarray, split: Split, k: int, seed: int) -> np.ndarray:
@@ -79,10 +114,9 @@ def sample_negatives(pairs: np.ndarray, split: Split, k: int, seed: int) -> np.n
     for i, v in enumerate(pairs[:, 1]):
         chosen: set[int] = set()
         while len(chosen) < k:
-            for u in split.obs[rng.integers(0, len(split.obs), size=(k - len(chosen)) * 2 + 16)].tolist():
-                if u not in split.neighbors[v] and u not in chosen:
-                    chosen.add(u)
-                    if len(chosen) == k:
-                        break
-        out[i] = np.fromiter(chosen, dtype=np.int64, count=k)
+            missing = k - len(chosen)
+            drawn = split.obs[rng.integers(0, len(split.obs), size=missing * 2 + 16)]  # extra, since some won't qualify
+            fresh = dict.fromkeys(u for u in drawn.tolist() if u not in chosen and u not in split.neighbors[v])
+            chosen.update(islice(fresh, missing))
+        out[i] = list(chosen)
     return out
