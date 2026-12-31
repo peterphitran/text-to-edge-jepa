@@ -1,5 +1,5 @@
 [project]
-name = "platonic-graph-jepa"
+name = "text-to-edge-jepa"
 version = "0.1.0"
 description = "Two JEPAs, one on node text and one on edges, for predicting the edges of new nodes"
 authors = [
