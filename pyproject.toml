@@ -1,22 +1,17 @@
 [project]
 name = "platonic-graph-jepa"
 version = "0.1.0"
-description = "Platonic Graph Alignment with JEPAs for Cold-Start Inductive Link Prediction"
+description = "Two JEPAs, one on node text and one on edges, for predicting the edges of new nodes"
 authors = [
     { name = "Peter Tran", email = "121116361+peterphitran@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "datasets>=5.2.0",
     "huggingface-hub>=2.7.0",
-    "matplotlib>=3.11.2",
     "numpy>=2.5.5",
-    "scikit-learn>=1.10.0",
     "scipy>=1.18.1",
-    "sentence-transformers>=6.3.0",
     "torch>=2.15.0",
     "torch-geometric>=2.8.1",
-    "tqdm>=4.70.1",
 ]
 
 [build-system]

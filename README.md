@@ -1,41 +1,45 @@
-# Platonic Graph Alignment with JEPAs (`pgj`)
+# Platonic Graph JEPA
 
-Code and theory notes for **How Much to Trust Topology: Degree-Adaptive Fusion for Cold-Start Link Prediction with Text**.
+A personal study project: can Joint-Embedding Predictive Architectures (JEPAs) predict the edges of a new node that has text but no edges yet?
 
-Preprint: [Zenodo (DOI: 10.5281/zenodo.25229679)](https://doi.org/10.5281/zenodo.25229679)
+Two JEPAs are trained separately on the same graph. One only reads each node's text, the other only reads its list of neighbors. A rotation then lines the two up, so a new node's text can be compared with the edges of existing nodes. The idea comes from Balestriero & LeCun ([arXiv:2610.39302](https://arxiv.org/abs/2610.39302)); the negative edges and the small network are additions.
 
-## Overview
+## How it works
 
-Attributed homogeneous graphs expose two separate modalities observing one latent relational world: pure graph topology and node text. Rather than training a joint message-passing GNN with negative edge sampling (which degrades when unseen nodes arrive with zero edges), we train a topology-only good-view Structural JEPA (`Spectral-PPR`, uniform-marginal `SIGReg-JEPA`, or symmetric differentiable bilevel `SIGReg + P*(Z)` for heterophilic graphs) and align it to a frozen text encoder via a closed-form **GCV-Ridge-Polar Stiefel** projection `Q` (`Q Q^T = I_k`, zero manual whitening toggles), paired with zero-leakage Bayesian degree-adaptive score fusion.
+| Step | Code |
+|---|---|
+| 1. Split the nodes: 70% existing, 15% validation, 15% test. Validation and test nodes lose all their edges. | [`pgj/data.py`](pgj/data.py) |
+| 2. Train the text JEPA and the edge JEPA, each with SIGReg and negative edges. | [`pgj/jepa.py`](pgj/jepa.py) |
+| 3. Rotate the text embeddings onto the edge embeddings, using existing nodes. | [`pgj/jepa.py`](pgj/jepa.py) |
+| 4. Train a small network that starts from a node's rotated text and predicts a neighbor's edge embedding. | [`pgj/predictor.py`](pgj/predictor.py) |
+| 5. Mix the score with plain text similarity and rank all existing nodes. | [`pgj/evaluate.py`](pgj/evaluate.py) |
 
-## Repository Layout
+[`pgj/deal.py`](pgj/deal.py) is a reimplementation of DEAL ([Hao et al., 2020](https://arxiv.org/abs/2007.08053)), the method it is compared with. [`scripts/run.py`](scripts/run.py) puts the steps together and chooses every setting on validation edges.
 
-* `pgj/`: Core library (`data.py`, `struct_jepa.py`, `alignment.py`, `unpaired.py`, `baselines.py`, `metrics.py`, `theory.py`).
-* `scripts/`: Reproducible experiment runners (`run_theory_verification.py`, `run_final_benchmarks.py`, `run_updated_benchmarks.py`, `run_pubmed_bookhis_v2.py`, `run_remaining_table1_v2.py`, `run_subspace_and_matched_factorial.py`, `run_pillar2_hard_regimes.py`), figure builders (`make_figures.py`, `plot_v2_results.py`, `plot_full_table1_summary.py`), and LaTeX table exporters (`sync_paper_tables.py`, `export_v2_latex_tables.py`).
-* `docs/`: Formal theorem notes (`theory.md`), complete PGJ v2 academic revision pack (`pgj-v2-paper-updates.md`), ready-to-compile LaTeX tables (`tables/`), and writeup (`blog-draft.md`).
+## Results
 
-## Quick Start
+Test MRR (higher is better), averaged over 10 random splits. "+ text" means mixed with text similarity.
+
+| Graph | Text only | My model | My model + text | DEAL + text |
+|---|---|---|---|---|
+| Cora | 0.223 | 0.169 | 0.262 | 0.266 |
+| CiteSeer | 0.273 | 0.155 | 0.303 | 0.314 |
+| PubMed | 0.096 | 0.101 | 0.128 | 0.158 |
+| WikiCS | 0.083 | 0.338 | 0.344 | 0.254 |
+| BookHis | 0.077 | 0.091 | 0.114 | 0.124 |
+
+The model beats DEAL on WikiCS and trails it on the other four graphs. `python scripts/summarize.py` prints this table and the others from the per-split scores in [`results/`](results).
+
+## Run it
 
 ```bash
 uv sync
-uv run python scripts/run_theory_verification.py
-uv run python scripts/run_final_benchmarks.py
-uv run python scripts/run_subspace_and_matched_factorial.py
-uv run python scripts/run_pillar2_hard_regimes.py
-uv run python scripts/export_v2_latex_tables.py
-uv run python scripts/plot_full_table1_summary.py
+uv run python scripts/run.py cora 0 ours     # one graph, one split, one method; downloads the data
+uv run python scripts/summarize.py           # tables from the saved scores
 ```
 
-## Citation
+Use a GPU. [`scripts/modal_run.py`](scripts/modal_run.py) runs the same thing on [Modal](https://modal.com), which needs its own install and account.
 
-```bibtex
-@misc{tran2026platonicgraphjepa,
-  title     = {How Much to Trust Topology: Degree-Adaptive Fusion for Cold-Start Link Prediction with Text},
-  author    = {Tran, Peter},
-  year      = {2026},
-  month     = dec,
-  publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25229679},
-  url       = {https://doi.org/10.5281/zenodo.25229679}
-}
-```
+The scores in `results/` were produced by an earlier version of this code. Rerunning split 0 of Cora, WikiCS and PubMed with this version matched the saved MRR of the full model to within 0.0002. DEAL on Cora came out at 0.271 instead of 0.270. Small differences between GPU runs are normal.
+
+The graphs and SBERT embeddings come from [Graph-COM/Text-Attributed-Graphs](https://huggingface.co/datasets/Graph-COM/Text-Attributed-Graphs).
