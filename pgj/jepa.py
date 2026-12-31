@@ -63,9 +63,7 @@ class EdgeEncoder(nn.Module):
         self.index = torch.as_tensor(np.stack([coo.row, coo.col]), dtype=torch.long, device=DEVICE)
         self.weight = torch.as_tensor(1 / np.sqrt(deg[coo.row] * deg[coo.col]), dtype=torch.float32, device=DEVICE)
         self.vectors = nn.Parameter(torch.randn(self.n, HIDDEN, device=DEVICE) / HIDDEN**0.5)
-        self.out = nn.Sequential(nn.LayerNorm(HIDDEN), nn.GELU(), nn.Dropout(DROPOUT), nn.Linear(HIDDEN, DIM)).to(
-            DEVICE
-        )
+        self.out = nn.Sequential(nn.LayerNorm(HIDDEN), nn.GELU(), nn.Dropout(DROPOUT), nn.Linear(HIDDEN, DIM)).to(DEVICE)
 
     def forward(self, positions: torch.Tensor, keep: torch.Tensor | None = None) -> torch.Tensor:
         """`keep` marks the edges that may be read (all by default)."""

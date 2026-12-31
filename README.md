@@ -28,6 +28,8 @@ Test MRR (higher is better), averaged over 10 random splits. "+ text" means mixe
 | WikiCS | 0.083 | 0.338 | 0.344 | 0.254 |
 | BookHis | 0.077 | 0.091 | 0.114 | 0.124 |
 
+Each split is tested on up to 3,000 held-out edges. DEAL's learning rate and epochs were chosen with its own score, a mix of its text side and edge side, while the table uses the edge side alone. That may understate DEAL a little on Cora, CiteSeer and PubMed.
+
 The model beats DEAL on WikiCS and trails it on the other four graphs. `uv run python scripts/summarize.py` prints this table and the others from the per-split scores in [`results/`](results).
 
 ## Run it
@@ -41,6 +43,6 @@ uv run pytest                                # quick checks, no training
 
 Use a GPU. [`scripts/modal_run.py`](scripts/modal_run.py) runs the same thing on [Modal](https://modal.com), which needs its own install and account.
 
-The scores in `results/` were produced by an earlier version of this code. Rerunning split 0 of Cora, WikiCS and PubMed with this version matched the saved MRR of the full model to within 0.0002. DEAL on Cora came out at 0.271 instead of 0.270. Small differences between GPU runs are normal.
+The scores in `results/` were produced by an earlier version of this code. Rerunning split 0 of Cora, WikiCS and PubMed with this version matched the saved MRR of the full model to within 0.0002. DEAL came out slightly higher: 0.271 instead of 0.270 on Cora, and 0.256 instead of 0.252 on WikiCS. Small differences between GPU runs are normal.
 
 The graphs and SBERT embeddings come from [Graph-COM/Text-Attributed-Graphs](https://huggingface.co/datasets/Graph-COM/Text-Attributed-Graphs).

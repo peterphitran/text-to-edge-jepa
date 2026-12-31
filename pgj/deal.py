@@ -30,15 +30,11 @@ def train_deal(text: np.ndarray, split: Split, epochs: int, lr: float, seed: int
     rng, n_obs = np.random.default_rng(seed), len(split.obs)
     x = standardize(text, split.obs)
     x_obs = x[on_device(split.obs)]
-    encoder = nn.Sequential(nn.Linear(x.shape[1], HIDDEN), nn.ELU(), nn.Dropout(DROPOUT), nn.Linear(HIDDEN, DIM)).to(
-        DEVICE
-    )
+    encoder = nn.Sequential(nn.Linear(x.shape[1], HIDDEN), nn.ELU(), nn.Dropout(DROPOUT), nn.Linear(HIDDEN, DIM)).to(DEVICE)
     vectors = nn.Embedding(n_obs, DIM).to(DEVICE)
     nn.init.normal_(vectors.weight, std=VECTOR_STD)
     scale, bias = (nn.Parameter(torch.tensor(v, device=DEVICE)) for v in (INITIAL_SCALE, 0.0))
-    opt = torch.optim.AdamW(
-        [*encoder.parameters(), *vectors.parameters(), scale, bias], lr=lr, weight_decay=WEIGHT_DECAY
-    )
+    opt = torch.optim.AdamW([*encoder.parameters(), *vectors.parameters(), scale, bias], lr=lr, weight_decay=WEIGHT_DECAY)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=lr * FINAL_LR_SHARE)
     u, v = on_device(split.position[split.edges].T)
     connected = on_device(split.connected)

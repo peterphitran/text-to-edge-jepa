@@ -97,3 +97,18 @@ def test_perfect_embeddings_get_a_perfect_score(edges):
     ev = Evaluator(vectors.astype(np.float32), split, seed=0)
     assert ev.val_mrr(vectors, vectors) == 1.0
     assert ev.test_mrr(vectors, vectors)["alone"] == 1.0
+
+
+def test_broken_scores_are_an_error_instead_of_a_perfect_rank():
+    fine, broken = torch.tensor([1.0]), torch.tensor([float("nan")])
+    with pytest.raises(ValueError, match="not finite"):
+        reciprocal_rank(broken, fine[None])
+    with pytest.raises(ValueError, match="not finite"):
+        reciprocal_rank(fine, broken[None])
+    assert reciprocal_rank(fine, torch.tensor([[-torch.inf]])).item() == 1.0  # how known neighbors are left out
+
+
+@pytest.mark.parametrize("share", [0.0, -0.5, 40, float("nan")])
+def test_impossible_shares_of_edges_are_an_error(edges, share):
+    with pytest.raises(ValueError, match="keep_edges"):
+        make_split(NODES, edges, seed=0, keep_edges=share)

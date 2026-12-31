@@ -24,9 +24,7 @@ def main() -> None:
     parser.add_argument("graph", choices=GRAPHS)
     parser.add_argument("split", type=int, help="random split, 0 to 9 in the results")
     parser.add_argument("method", choices=METHODS)
-    parser.add_argument(
-        "--keep-edges", type=float, default=1.0, help="share of the edges between existing nodes to keep"
-    )
+    parser.add_argument("--keep-edges", type=float, default=1.0, help="share of the edges between existing nodes to keep")
     args = parser.parse_args()
     print(json.dumps(run(args.graph, args.split, args.method, args.keep_edges), indent=2))
 

@@ -81,6 +81,8 @@ def _drop_edges(edges: np.ndarray, keep: float, seed: int) -> np.ndarray:
 
 def make_split(n: int, edges: np.ndarray, seed: int, keep_edges: float = 1.0) -> Split:
     """Assign every node a role at random. `keep_edges` < 1 drops edges between existing nodes at random."""
+    if not 0 < keep_edges <= 1:
+        raise ValueError(f"keep_edges must be above 0 and at most 1, not {keep_edges}")
     order = np.random.default_rng(seed).permutation(n)
     n_existing, n_val = round(n * EXISTING_SHARE), round(n * VAL_SHARE)
     role = np.full(n, TEST)

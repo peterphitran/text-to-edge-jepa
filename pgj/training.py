@@ -29,9 +29,7 @@ class Fit(NamedTuple):
 
 
 def mlp(inputs: int, hidden: int, outputs: int) -> nn.Module:
-    return nn.Sequential(nn.Linear(inputs, hidden), nn.GELU(), nn.Dropout(DROPOUT), nn.Linear(hidden, outputs)).to(
-        DEVICE
-    )
+    return nn.Sequential(nn.Linear(inputs, hidden), nn.GELU(), nn.Dropout(DROPOUT), nn.Linear(hidden, outputs)).to(DEVICE)
 
 
 def embed_in_batches(net: nn.Module, x: torch.Tensor) -> torch.Tensor:

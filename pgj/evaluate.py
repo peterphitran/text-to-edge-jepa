@@ -27,6 +27,8 @@ SUBSAMPLE_SEED, NEGATIVES_SEED = 99, 500  # added to the split's seed
 
 def reciprocal_rank(true: torch.Tensor, others: torch.Tensor) -> torch.Tensor:
     """1 / rank of each true score among the others in its row; a tie counts as half a place."""
+    if not torch.isfinite(true).all() or others.isnan().any():  # comparisons with NaN are false, which would mean rank 1
+        raise ValueError("some scores are not finite; training probably diverged")
     gap = others - true[:, None]
     return 1.0 / (1.0 + (gap > TIE).sum(1) + 0.5 * (gap.abs() <= TIE).sum(1)).double()
 
