@@ -54,7 +54,8 @@ def train_predictor(
     def epoch_losses() -> Iterator[torch.Tensor]:
         hidden = torch.zeros(len(split.obs), dtype=torch.bool, device=DEVICE)
         hidden[connected[on_device(rng.choice(len(connected), n_hidden, replace=False))]] = True
-        keep = ~(hidden[row] | hidden[col])
+        touches_hidden_node = hidden[row] | hidden[col]  # one answer per edge
+        keep = ~touches_hidden_node
         readable = torch.zeros_like(hidden)
         readable[row[keep]] = True  # nodes that still have an edge to read
         with torch.no_grad():
