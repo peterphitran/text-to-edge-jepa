@@ -61,7 +61,7 @@ def _train_pair(x: torch.Tensor, split: Split, ev: Evaluator, seed: int, negativ
     return JepaPair(source, text, edge)
 
 
-def ours(text: np.ndarray, split: Split, ev: Evaluator, seed: int, negatives: bool) -> dict:
+def platonic(text: np.ndarray, split: Split, ev: Evaluator, seed: int, negatives: bool) -> dict:
     x = standardize(text.astype(np.float64), split.obs)
     pairs = (_train_pair(x, split, ev, seed, negatives, source) for source in PAIR_SOURCES)
     best = max(pairs, key=lambda pair: pair.edge.fit.score)
@@ -125,8 +125,8 @@ def deal(text: np.ndarray, split: Split, ev: Evaluator, seed: int) -> dict:
 
 
 _RUNNERS = {
-    "ours": partial(ours, negatives=True),
-    "ours-no-negatives": partial(ours, negatives=False),
+    "platonic": partial(platonic, negatives=True),
+    "platonic-no-negatives": partial(platonic, negatives=False),
     "plain": plain,
     "deal": deal,
 }

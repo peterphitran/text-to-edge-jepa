@@ -1,12 +1,12 @@
 """Train one method on one graph and split, and print its test scores.
 
-    uv run python scripts/run.py cora 0 ours
+    uv run python scripts/run.py cora 0 platonic
 
 Methods:
-    ours                two JEPAs with negative edges, the rotation, then the small network (reports both stages)
-    ours-no-negatives   the same without negative edges
-    plain               the earlier JEPA that only reads text
-    deal                DEAL
+    platonic                two JEPAs with negative edges, the rotation, then the small network (reports both stages)
+    platonic-no-negatives   the same without negative edges
+    plain                   the earlier JEPA that only reads text
+    deal                    DEAL
 Settings are chosen on validation edges only. A GPU is strongly recommended.
 """
 

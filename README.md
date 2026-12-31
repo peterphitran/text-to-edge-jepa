@@ -36,7 +36,7 @@ The model beats DEAL on WikiCS and trails it on the other four graphs. `uv run p
 
 ```bash
 uv sync
-uv run python scripts/run.py cora 0 ours     # one graph, one split, one method; downloads the data
+uv run python scripts/run.py cora 0 platonic # one graph, one split, one method; downloads the data
 uv run python scripts/summarize.py           # tables from the saved scores
 uv run pytest                                # quick checks, no training
 ```

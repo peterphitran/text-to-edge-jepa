@@ -2,7 +2,7 @@
 
 Run it from the root of the repo:
 
-    modal run --detach scripts/modal_run.py --jobs "cora:0:ours cora:0:deal wikics:0:deal:0.125"
+    modal run --detach scripts/modal_run.py --jobs "cora:0:platonic cora:0:deal wikics:0:deal:0.125"
     modal run --detach scripts/modal_run.py --jobs all       every graph, split and method (200 jobs), plus the edge test
     modal run scripts/modal_run.py --fetch                   copy finished results to outputs/
 A job is graph:split:method or graph:split:method:share of edges kept.
@@ -38,7 +38,7 @@ def all_jobs() -> list[str]:
     main_table = [f"{graph}:{split}:{method}" for method in METHODS for graph in GRAPHS for split in range(SPLITS)]
     edge_test = [
         f"wikics:{s}:{method}:{share}"
-        for method in ("ours", "deal")
+        for method in ("platonic", "deal")
         for share in EDGE_TEST_SHARES
         for s in range(EDGE_TEST_SPLITS)
     ]

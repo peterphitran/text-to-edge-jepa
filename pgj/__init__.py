@@ -2,4 +2,4 @@
 
 # Kept here, away from torch, so scripts/modal_run.py can use them on a computer that only has Modal installed.
 GRAPHS = ("cora", "citeseer", "pubmed", "wikics", "bookhis")
-METHODS = ("ours", "ours-no-negatives", "plain", "deal")
+METHODS = ("platonic", "platonic-no-negatives", "plain", "deal")

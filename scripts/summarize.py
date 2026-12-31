@@ -55,8 +55,8 @@ def print_edge_test() -> None:
     print("\nWikiCS with fewer edges (mixed with text, 3 splits)")
     rows = read("wikics_fewer_edges.csv")
     for share in EDGE_TEST_SHARES:
-        ours, deal = (average(rows, "mixed", keep_edges=share, method=method) for method in (FULL, "deal"))
-        print(f"{float(share):>6.1%} of edges   my model {ours:.3f}   DEAL {deal:.3f}   lead {ours / deal - 1:+.0%}")
+        platonic, deal = (average(rows, "mixed", keep_edges=share, method=method) for method in (FULL, "deal"))
+        print(f"{float(share):>6.1%} of edges   my model {platonic:.3f}   DEAL {deal:.3f}   lead {platonic / deal - 1:+.0%}")
 
 
 def main() -> None:
